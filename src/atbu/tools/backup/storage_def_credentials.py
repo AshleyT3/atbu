@@ -63,6 +63,9 @@ class StorageDefCredentialSet:
         self.storage_def_name = storage_def_name
         self.storage_def_dict = storage_def_dict
         self.storage_def_creds = list[StorageDefCredential]()
+        # Set by unprotect(): True if the set's credentials are password-protected,
+        # False if not, None if unprotect() has not run or the set is empty.
+        self.password_protected_status = None
     def clear(self):
         self.storage_def_creds.clear()
     def get_affected_section(
@@ -220,6 +223,7 @@ class StorageDefCredentialSet:
             storage_def_cred.affected_section[
                 CONFIG_PASSWORD_TYPE
             ] = storage_def_cred.desc_cred.credential_kind
+        self.password_protected_status = password_protected_status
 
     def protect(self):
         password_protected_status = None

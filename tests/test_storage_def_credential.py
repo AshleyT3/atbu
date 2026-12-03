@@ -18,7 +18,9 @@
 # pylint: disable=wrong-import-position
 
 import base64
+import json
 import os
+import stat
 from pathlib import Path
 import logging
 from pytest import (
@@ -40,6 +42,7 @@ from atbu.tools.backup.constants import (
     CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
     CONFIG_PASSWORD_KIND_ACTUAL,
     CONFIG_PASSWORD_TYPE,
+    CONFIG_SECTION_STORAGE_DEFINITIONS,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET,
     CRED_SECRET_KIND_ENCRYPTION,
@@ -374,3 +377,56 @@ def test_unprotect_secret_not_shared_with_credential():
     # the credential set's credential must not affect it.
     cred_set.get_encryption_desc_cred().credential.the_key.zero_array()
     assert resolved_key == cred.the_key
+
+
+def test_export_unprotected_secrets_restricted_and_warned(
+    tmp_path: Path,
+    caplog: LogCaptureFixture,
+):
+    storage_def_name = "test-storage-def"
+    cred = CredentialAesKey()
+    cred.create_key()
+    key_base64 = base64.b64encode(cred.get_unenc_key_material_as_bytes()).decode(
+        "utf-8"
+    )
+
+    atbu_cfg = AtbuConfig(
+        path=tmp_path / "test-config.json",
+        cfg=AtbuConfig.create_starting_config(),
+    )
+    storage_def_dict = {}
+    atbu_cfg.get_storage_defs_section()[storage_def_name] = storage_def_dict
+    cred_set = StorageDefCredentialSet(
+        storage_def_name=storage_def_name,
+        storage_def_dict=storage_def_dict,
+    )
+    encryption_dict, encryption_key_value_name = cred_set.get_affected_section(
+        CRED_SECRET_KIND_ENCRYPTION.split("-")
+    )
+    encryption_dict[encryption_key_value_name] = key_base64
+    encryption_dict[CONFIG_PASSWORD_TYPE] = CONFIG_PASSWORD_KIND_ACTUAL
+
+    # Start with an existing, more permissive file to exercise overwrite.
+    export_path = tmp_path / "test-export.json"
+    export_path.write_text("test data to be overwritten", encoding="utf-8")
+    os.chmod(export_path, 0o644)
+
+    with caplog.at_level(logging.WARNING):
+        atbu_cfg.save_storage_def_with_cleartext_secrets(
+            storage_def_name=storage_def_name,
+            backup_file_path=str(export_path),
+        )
+    assert "without password protection" in caplog.text
+
+    assert b"\r\r" not in export_path.read_bytes()
+    exported_cfg = json.loads(export_path.read_text(encoding="utf-8"))
+    exported_storage_def = exported_cfg[CONFIG_SECTION_STORAGE_DEFINITIONS][
+        storage_def_name
+    ]
+    exported_encryption_dict = exported_storage_def
+    for section_part in CRED_SECRET_KIND_ENCRYPTION.split("-")[:-1]:
+        exported_encryption_dict = exported_encryption_dict[section_part]
+    assert exported_encryption_dict[encryption_key_value_name] == key_base64
+
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(export_path).st_mode) == 0o600

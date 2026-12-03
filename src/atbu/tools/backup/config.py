@@ -1130,6 +1130,15 @@ configuration, you can choose to have one created for you.
     def get_storage_def_with_resolved_secrets_deep_copy(
         self, storage_def_name: str, keep_secrets_base64_encoded: bool = False
     ) -> dict:
+        cred_set = self.get_storage_def_cred_set_with_resolved_secrets_deep_copy(
+            storage_def_name=storage_def_name,
+            keep_secrets_base64_encoded=keep_secrets_base64_encoded,
+        )
+        return cred_set.storage_def_dict
+
+    def get_storage_def_cred_set_with_resolved_secrets_deep_copy(
+        self, storage_def_name: str, keep_secrets_base64_encoded: bool = False
+    ) -> StorageDefCredentialSet:
         storage_def_dict = self.get_storage_def_dict_deep_copy(
             storage_def_name=storage_def_name,
         )
@@ -1147,7 +1156,7 @@ configuration, you can choose to have one created for you.
         cred_set.unprotect(
             base64_encoded_secrets=keep_secrets_base64_encoded,
         )
-        return cred_set.storage_def_dict
+        return cred_set
 
     def get_storage_def_dict(self, storage_def_name, must_exist: bool = False) -> dict:
         storage_def_dict = self.get_storage_defs_section().get(storage_def_name)
@@ -1363,16 +1372,37 @@ configuration, you can choose to have one created for you.
         cfg_for_save = copy.deepcopy(self._cfg)
         storage_definitions_section = {}
         cfg_for_save[CONFIG_SECTION_STORAGE_DEFINITIONS] = storage_definitions_section
+        unprotected_storage_def_names = []
         for name in storage_def_name:
             logging.info(f"Getting storage definition {name}...")
-            storage_def_copy = self.get_storage_def_with_resolved_secrets_deep_copy(
+            cred_set = self.get_storage_def_cred_set_with_resolved_secrets_deep_copy(
                 storage_def_name=name, keep_secrets_base64_encoded=True
             )
-            storage_definitions_section[name] = storage_def_copy
+            storage_definitions_section[name] = cred_set.storage_def_dict
+            if cred_set.password_protected_status is False:
+                unprotected_storage_def_names.append(name)
         logging.info(f"Saving backup to {backup_file_path} ...")
-        with open(backup_file_path, "w", encoding="utf-8") as backup_file:
+        # Create the file readable/writable by the owner only. The chmod also
+        # restricts an existing file being overwritten, before any secrets are
+        # written to it. On Windows, mode only affects the read-only attribute,
+        # so the file gets the permissions inherited from its folder.
+        fd = os.open(
+            backup_file_path,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+        with open(fd, "w", encoding="utf-8") as backup_file:
+            os.chmod(backup_file_path, 0o600)
             backup_file.write(json.dumps(cfg_for_save, indent=4))
         logging.info(f"Backup complete.")
+        if len(unprotected_storage_def_names) > 0:
+            logging.warning(
+                f"WARNING: The exported file contains secrets for "
+                f"{', '.join(unprotected_storage_def_names)} without password protection "
+                f"(the backup encryption key, and the storage secret or the path to its "
+                f"credential file). Anyone who can read {backup_file_path} may be able to "
+                f"decrypt the backup and access its storage. Store the file securely."
+            )
 
     def restore_storage_def(
         self,
