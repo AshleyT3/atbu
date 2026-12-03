@@ -221,9 +221,9 @@ class Credential:
             super().__del__()
 
     def clear(self) -> None:
-        for member in Credential.attr_name_list:
-            if hasattr(self, member) and isinstance(member, CredentialByteArray):
-                cba: CredentialByteArray = getattr(self, member)
+        for member_name in Credential.attr_name_list:
+            # My first walrus operator usage, I survived and one less line of code. :)
+            if isinstance(cba := getattr(self, member_name, None), CredentialByteArray):
                 cba.zero_array()
         self.password = None
         self.salt = None

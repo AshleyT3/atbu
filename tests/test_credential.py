@@ -179,3 +179,23 @@ def test_credential_AES_init_keeps_values():
     cred128 = CredentialAesKey(key_bit_size=128)
     assert cred128.key_bit_size == 128
     assert cred128.key_byte_size == 16
+
+
+def test_credential_clear():
+    cred = CredentialAesKey()
+    cred.create_key()
+    cred.set(password=SIMPLE_PASSWORD)
+    cred.encrypt_key()
+
+    arrays = [getattr(cred, name) for name in Credential.attr_name_list]
+    for a in arrays:
+        assert isinstance(a, CredentialByteArray)
+        assert len(a) > 0
+        assert a != bytearray(len(a))
+
+    cred.clear()
+
+    for name in Credential.attr_name_list:
+        assert getattr(cred, name) is None
+    for a in arrays:
+        assert a == bytearray(len(a))
