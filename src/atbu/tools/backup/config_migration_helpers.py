@@ -353,7 +353,7 @@ def prepare_for_storage_def_migration_001(
                     f"Expected storage secret to be CredentialByteArray but got "
                     f"'{type(storage_secret)}'."
                 )
-            cred_storage = Credential(the_key=storage_secret)
+            cred_storage = Credential(the_key=CredentialByteArray(storage_secret))
             cred_storage_type = storage_section.get(Version_001.CONFIG_PASSWORD_TYPE)
             if not isinstance(cred_storage_type, str) or len(cred_storage_type) == 0:
                 raise ConfigMigrationError(

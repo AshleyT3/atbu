@@ -404,7 +404,7 @@ def handle_create_storage_definition(
         # use the same password to protect the storage credential.
         #
 
-        cred_storage = Credential(the_key=secret)
+        cred_storage = Credential(the_key=CredentialByteArray(secret))
         if desc_cred_encryption is not None:
             cred_encryption = desc_cred_encryption.credential
             if cred_encryption.is_password_protected:
