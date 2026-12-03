@@ -803,7 +803,7 @@ def handle_creds(args):
         elif password_type == CRED_OPERATION_SET_PASSWORD_TYPE_STORAGE:
             desc_cred_storage = cred_set.get_storage_desc_cred()
             if args.password is None:
-                cba_password = password_prompt(what="storage secret", hidden=False)
+                cba_password = password_prompt(what="storage secret", hidden=True)
             else:
                 cba_password = CredentialByteArray.create_from_string(args.password)
             desc_cred_storage.credential.set(the_key=cba_password)
