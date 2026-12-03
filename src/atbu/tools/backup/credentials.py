@@ -511,6 +511,12 @@ class CredentialAesKey(Credential):
         key_bit_size=DEFAULT_AES_KEY_BIT_LENGTH,
         **kwargs,
     ) -> None:
+        self.key_bit_size = None
+        self.key_byte_size = None
+
+        # Credential.__init__ clears and then sets the caller's values. Do not
+        # clear again after it returns: the caller's arrays are now owned by
+        # this credential and clearing would zero them.
         super().__init__(
             password=password,
             salt=salt,
@@ -521,20 +527,7 @@ class CredentialAesKey(Credential):
             the_key=the_key,
             **kwargs,
         )
-        self.key_bit_size = None
-        self.key_byte_size = None
-
-        self.clear(key_bit_size=key_bit_size)
-        self.set(
-            password=password,
-            salt=salt,
-            password_auth_hash=password_auth_hash,
-            key_encryption_key=key_encryption_key,
-            iv=iv,
-            encrypted_key=encrypted_key,
-            the_key=the_key,
-            key_bit_size=key_bit_size,
-        )
+        self._set_key_bit_size(key_bit_size=key_bit_size)
 
     def set(
         self,

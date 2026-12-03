@@ -163,3 +163,19 @@ def test_credential_AES_create_key():
     cred3b.create_key()
     assert cred1.the_key != cred3.the_key
     assert cred3.the_key != cred3b.the_key
+
+
+def test_credential_AES_init_keeps_values():
+    key_bytes = os.urandom(DEFAULT_AES_KEY_BIT_LENGTH // 8)
+    cred = CredentialAesKey(
+        the_key=CredentialByteArray(key_bytes),
+        password=CredentialByteArray.create_from_string(SIMPLE_PASSWORD),
+    )
+    assert cred.the_key == key_bytes
+    assert cred.password == SIMPLE_PASSWORD.encode("utf-8")
+    assert cred.key_bit_size == DEFAULT_AES_KEY_BIT_LENGTH
+    assert cred.key_byte_size == DEFAULT_AES_KEY_BIT_LENGTH // 8
+
+    cred128 = CredentialAesKey(key_bit_size=128)
+    assert cred128.key_bit_size == 128
+    assert cred128.key_byte_size == 16
