@@ -21,7 +21,6 @@ from typing import Union
 
 from atbu.common.util_helpers import (
     convert_to_pathlib_path,
-    is_absolute_path,
 )
 
 from .constants import *
@@ -47,11 +46,11 @@ def get_local_filesystem_backup_info(
 ):
     storage_location_path = convert_to_pathlib_path(storage_location_path)
     if storage_location_path is None or storage_location_path.is_file():
-        raise ValueError(
-            "The backup storage location must be an absolute path and not an existing file."
+        raise InvalidCommandLineArgument(
+            "The backup storage location must be a directory and not an existing file."
         )
-    if not is_absolute_path(path_to_dir=storage_location_path):
-        raise ValueError("The backup storage location must be an absolute path.")
+    # A relative location is made absolute using the current working directory.
+    storage_location_path = Path(os.path.abspath(storage_location_path))
 
     storage_atbu_cfg: AtbuConfig
     (
@@ -73,11 +72,11 @@ def get_local_filesystem_backup_with_wizard(
 ) -> tuple[AtbuConfig, str, dict]:
     storage_location_path = convert_to_pathlib_path(storage_location_path)
     if storage_location_path is None or storage_location_path.is_file():
-        raise ValueError(
-            "The backup storage location must be an absolute path and not an existing file."
+        raise InvalidCommandLineArgument(
+            "The backup storage location must be a directory and not an existing file."
         )
-    if not is_absolute_path(path_to_dir=storage_location_path):
-        raise ValueError("The backup storage location must be an absolute path.")
+    # A relative location is made absolute using the current working directory.
+    storage_location_path = Path(os.path.abspath(storage_location_path))
 
     storage_atbu_cfg, storage_def_name, storage_def = get_local_filesystem_backup_info(
         storage_location_path=storage_location_path,

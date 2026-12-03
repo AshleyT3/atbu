@@ -35,7 +35,6 @@ from atbu.common.util_helpers import (
     convert_to_pathlib_path,
     pathlib_splitdrive,
     deep_union_dicts,
-    is_absolute_path,
     prompt_YN,
     create_numbered_backup_of_file,
     get_trash_bin_name,
@@ -170,10 +169,9 @@ def is_existing_filesystem_storage_path(storage_location: str):
 
     It exists as a directory.
 
-    It is specified as an absolute path. (For no other reason than to ensure the user specifies
-        something explicit/clear.)
+    A relative path is allowed. It is resolved using the current working directory.
     """
-    return os.path.isdir(storage_location) and is_absolute_path(storage_location)
+    return os.path.isdir(storage_location)
 
 
 class AtbuConfigNode:
@@ -312,7 +310,8 @@ class AtbuConfig(AtbuConfigNode):
         create_if_not_exist: bool = True,
         prompt_to_create: bool = True,
     ) -> tuple[object, str, dict]:  # object is AtbuConfig
-        storage_location_path = convert_to_pathlib_path(storage_location_path)
+        # A relative location is made absolute using the current working directory.
+        storage_location_path = Path(os.path.abspath(storage_location_path))
         storage_atbu_dir: Path = storage_location_path / ATBU_DEFAULT_CONFIG_DIR_NAME
         storage_atbu_cfg_path: Path = storage_atbu_dir / ATBU_USER_DEFAULT_CONFIG_FILE_NAME
         if not storage_atbu_cfg_path.is_file():
