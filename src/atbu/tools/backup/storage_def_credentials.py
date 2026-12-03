@@ -209,6 +209,11 @@ class StorageDefCredentialSet:
                 secret_to_use = base64.b64encode(
                     credential.get_material_as_bytes()
                 ).decode("utf-8")
+            elif secret_to_use is not None:
+                # The storage definition gets its own copy of the secret. The
+                # credential, which owns the_key, can be cleared or deleted while
+                # the storage definition is still in use.
+                secret_to_use = CredentialByteArray(secret_to_use)
             storage_def_cred.affected_section[
                 storage_def_cred.affected_section_key
             ] = secret_to_use

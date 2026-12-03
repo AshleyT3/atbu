@@ -345,3 +345,32 @@ def test_storage_def_credential_set(
     assert desc_cred_storage2.config_name == desc_cred_storage.config_name
     assert desc_cred_storage2.credential_name == desc_cred_storage.credential_name
     assert desc_cred_storage2.credential_kind == desc_cred_storage.credential_kind
+
+
+def test_unprotect_secret_not_shared_with_credential():
+    cred = CredentialAesKey()
+    cred.create_key()
+
+    cred_set = StorageDefCredentialSet(
+        storage_def_name="test-storage-def",
+        storage_def_dict={},
+    )
+    encryption_dict, encryption_key_value_name = cred_set.get_affected_section(
+        CRED_SECRET_KIND_ENCRYPTION.split("-")
+    )
+    encryption_dict[encryption_key_value_name] = base64.b64encode(
+        cred.get_unenc_key_material_as_bytes()
+    ).decode("utf-8")
+    encryption_dict[CONFIG_PASSWORD_TYPE] = CONFIG_PASSWORD_KIND_ACTUAL
+
+    cred_set.populate()
+    cred_set.unprotect()
+
+    resolved_key = encryption_dict[encryption_key_value_name]
+    assert isinstance(resolved_key, CredentialByteArray)
+    assert resolved_key == cred.the_key
+
+    # The storage definition must hold its own copy of the key, so clearing
+    # the credential set's credential must not affect it.
+    cred_set.get_encryption_desc_cred().credential.the_key.zero_array()
+    assert resolved_key == cred.the_key
