@@ -1208,7 +1208,7 @@ recommended you backup configurations before overwriting them by using
         "password",
         help=f"""The password value to set. If not specified, you will be prompted. The following
 are the potential values based on your selection for the above password type argument:
-    '{CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP}' : Specify a textual string password used to encrypt the backup encryption key.
+    '{CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP}' : Cannot be specified on the command line. You will be prompted.
     '{CRED_OPERATION_SET_PASSWORD_TYPE_STORAGE}' : Specify a storage secret (i.e., what you copy/paste from cloud portal).
     '{CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME}' : Specify a path to a GCS OAuth2 service account .json file.
     '{CRED_OPERATION_SET_PASSWORD_TYPE_ENVVAR}' : Specify an environment variable that itself points to a GCS OAuth2
