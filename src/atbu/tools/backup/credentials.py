@@ -273,7 +273,7 @@ class Credential:
         if key_encryption_key is not None:
             if not isinstance(key_encryption_key, CredentialByteArray):
                 raise ValueError("The key_encryption_key is not a CredentialByteArray.")
-            self.key_encryption_key = password_auth_hash
+            self.key_encryption_key = key_encryption_key
 
         if iv is not None:
             if not isinstance(iv, CredentialByteArray):
