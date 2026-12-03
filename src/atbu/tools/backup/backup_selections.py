@@ -474,11 +474,12 @@ def get_local_file_information(
     Each path in src_dirs_wc may or may not contain glob patterns. If a path in
     src_dirs_wc is a directory without a glob pattern, the '**' glob pattern
     will be appened. For example, "c:\abc" will become "c:\\abc\\**" to
-    cause a recursive search of all files.
+    cause a recursive search of all files. Relative paths are made absolute
+    using the current working directory.
 
     This function will return a list of file information each of which will
-    have its file_info.discovery_path set to the src_dirs_wc leading to its
-    discovery.
+    have its file_info.discovery_path set to the src_dirs_wc path, without its
+    glob pattern, leading to its discovery.
     """
 
     exclude_patterns = list(map(os.path.normcase, exclude_patterns))
@@ -495,6 +496,11 @@ def get_local_file_information(
             logging.info(f"Ignoring user-excluded path: {path}")
             return True
         return False
+
+    # Relative selections are made absolute. The search root below is absolute,
+    # so the paths found while walking it are absolute, and a relative pattern
+    # would match none of them.
+    src_dirs_wc = [os.path.abspath(p) for p in src_dirs_wc]
 
     # Both src_dirs_wc and src_dirs_no_wc can be correlated by index.
     # Start by sorting caller's selections by length/normcase. Length
