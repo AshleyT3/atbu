@@ -6,6 +6,7 @@ __pycache__/
 .coverage*
 .tox
 dist/
+local_only/
 _build/
 secrets.py
 *.code-workspace
