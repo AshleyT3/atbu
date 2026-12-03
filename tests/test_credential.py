@@ -17,6 +17,7 @@
 # pylint: disable=unused-import
 # pylint: disable=wrong-import-position
 
+import base64
 import os
 from pathlib import Path
 import logging
@@ -32,15 +33,20 @@ from pytest import (
     ExitCode,
 )
 import pytest
-from atbu.tools.backup.constants import DEFAULT_AES_KEY_BIT_LENGTH
+from atbu.tools.backup.constants import (
+    DEFAULT_AES_KEY_BIT_LENGTH,
+    CONFIG_PASSWORD_KIND_ACTUAL,
+)
 
 from atbu.tools.backup.exception import (
     PasswordAuthenticationFailure,
+    CredentialInvalid,
 )
 from atbu.tools.backup.credentials import (
     CredentialByteArray,
     Credential,
     CredentialAesKey,
+    DescribedCredential,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -199,3 +205,17 @@ def test_credential_clear():
         assert getattr(cred, name) is None
     for a in arrays:
         assert a == bytearray(len(a))
+
+
+def test_described_credential_unknown_name():
+    cred = Credential(the_key=CredentialByteArray.create_from_string(SIMPLE_SECRET))
+    cba_base64 = CredentialByteArray(
+        base64.b64encode(cred.get_unenc_key_material_as_bytes())
+    )
+    with pytest.raises(CredentialInvalid):
+        DescribedCredential.create_from_base64(
+            config_name="test-storage-def",
+            credential_name="test-unknown-credential-name",
+            password_type_code=CONFIG_PASSWORD_KIND_ACTUAL[0],
+            cba_password_base64=cba_base64,
+        )

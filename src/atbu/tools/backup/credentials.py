@@ -650,6 +650,11 @@ class DescribedCredential:
         elif credential_name == CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD:
             credential = Credential()
             credential.set_from_bytes(cred_bytes=cba_password)
+        else:
+            raise CredentialInvalid(
+                f"The stored credential name '{credential_name}' is unknown. "
+                f"config_name={config_name}"
+            )
 
         return DescribedCredential(
             credential=credential,
