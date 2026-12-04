@@ -127,6 +127,13 @@ class StorageInterface(ABC):
     ) -> Iterator[bytes]:
         pass
 
+    def delete_incomplete_objects(self, container_name: str) -> int:
+        """Delete objects left incomplete by interrupted uploads, returning the
+        number deleted. Cloud storage only creates an object once its upload
+        completes, so by default there is nothing to delete.
+        """
+        return 0
+
     @property
     def retry_exceptions(self):
         return self._retry_exceptions

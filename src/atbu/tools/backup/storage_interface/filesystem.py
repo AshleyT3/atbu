@@ -35,6 +35,9 @@ from ..constants import *
 from ..config import *
 from ...persisted_info.file_info import FileInformation
 
+# Suffix of a file being written by upload_stream_to_object, renamed once complete.
+PARTIAL_OBJECT_SUFFIX = ".partial"
+
 
 def get_filesystem_storage_path(root: Union[Path, str], object_name: Union[Path, str]):
     if isinstance(root, str):
@@ -112,6 +115,9 @@ class FileSystemStorageContainerInterface(StorageContainerInterface):
         if prefix:
             prefix = os.path.normcase(prefix)
         for p in iglob(os.path.join(self.container_root_path, "**"), recursive=True):
+            if p.endswith(PARTIAL_OBJECT_SUFFIX):
+                # Incomplete, not an object (see upload_stream_to_object).
+                continue
             if prefix:
                 just_name = os.path.normcase(os.path.split(p)[1])
                 if not just_name.startswith(prefix):
@@ -180,9 +186,41 @@ class FileSystemStorageInterface(StorageInterface):
             root=self.backup_root, object_name=object_name
         )
         storage_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(str(storage_path), "wb") as storage_file:
-            for chunk in stream:
-                storage_file.write(chunk)
+        # Write to a temporary name, renamed to the object's name once complete. As
+        # with cloud storage, the object then only exists once its upload completes,
+        # so an interrupted backup (e.g., Ctrl+C) leaves no incomplete object.
+        partial_path = storage_path.with_name(storage_path.name + PARTIAL_OBJECT_SUFFIX)
+        try:
+            with open(str(partial_path), "wb") as storage_file:
+                for chunk in stream:
+                    storage_file.write(chunk)
+            os.replace(partial_path, storage_path)
+        except Exception:
+            try:
+                partial_path.unlink(missing_ok=True)
+            except OSError as ex:
+                logging.warning(
+                    f"Could not delete incomplete file: {str(partial_path)} "
+                    f"{exc_to_string(ex)}"
+                )
+            raise
+
+    def delete_incomplete_objects(self, container_name: str) -> int:
+        """Delete files left by interrupted uploads (see upload_stream_to_object).
+        Call only while no upload is in progress to this container.
+        """
+        container = self.get_container(container_name=container_name)
+        count = 0
+        for p in container.container_root_path.glob(f"*/*{PARTIAL_OBJECT_SUFFIX}"):
+            try:
+                p.unlink()
+                count += 1
+            except OSError as ex:
+                # For example, another backup to this location is writing it.
+                logging.warning(
+                    f"Could not delete incomplete file: {str(p)} {exc_to_string(ex)}"
+                )
+        return count
 
     def download_object_as_stream(
         self, storage_object: FileSystemStorageObjectInterface, chunk_size: int

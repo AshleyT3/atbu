@@ -611,6 +611,9 @@ class BackupStorageWriter(ProcessThreadContextMixin):
                             container.delete_object(candidate_name)
                             # TODO: Track partial names that cannot be deleted
                             # for later deletion (exclude if reused during retry).
+                        except ObjectDoesNotExistError:
+                            # The failed upload did not create the object.
+                            pass
                         except Exception as ex2:
                             logging.warning(
                                 f"Could not delete object of failed backup: {exc_to_string(ex2)}"
@@ -2463,6 +2466,23 @@ class Backup:
             f"{fi_backup_info.path}"
         )
 
+    def _delete_incomplete_backup_files(self):
+        # Delete files left incomplete by an earlier backup that was interrupted,
+        # such as by Ctrl+C. Called before any file is backed up by this backup.
+        try:
+            count = self.storage_def.create_storage_interface().delete_incomplete_objects(
+                container_name=self.storage_def.container_name
+            )
+            if count > 0:
+                logging.info(
+                    f"Deleted {count} incomplete files left by an interrupted backup."
+                )
+        except Exception as ex:
+            logging.warning(
+                f"Could not delete incomplete files left by an interrupted backup: "
+                f"{exc_to_string(ex)}"
+            )
+
     def _backup_files(self):
         logging.info(f"Starting backup '{self._specific_backup_name}'...")
         if self._is_used:
@@ -2472,6 +2492,8 @@ class Backup:
             self.backup_start_perfsec = time.perf_counter()
             try:
                 files_for_backup = self._prepare_file_info()
+                if not self.is_dryrun:
+                    self._delete_incomplete_backup_files()
                 self._schedule_files(files_for_backup)
                 self._wait_for_backup_completion()
             finally:
