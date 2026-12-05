@@ -450,6 +450,21 @@ class BackupQueueIterator:
     def set_pending_error(self, pending_error):
         self.pending_error = pending_error
 
+    def abort(self, pending_error):
+        """Fail the consumer's iteration with pending_error rather than end it,
+        such as when the producer fails before it puts all chunks. If the
+        consumer is waiting for a chunk, it is woken to see the error.
+        """
+        self.set_pending_error(pending_error)
+        try:
+            # The pending error is checked before this item is used, so this
+            # item is never taken as the end of the stream.
+            self.queue.put_nowait(None)
+        except queue.Full:
+            # The consumer is not waiting for a chunk. It sees the pending
+            # error when it asks for its next chunk.
+            pass
+
     def __iter__(self):
         return self
 
@@ -466,6 +481,11 @@ class BackupQueueIterator:
         if self.feedback_func:
             self.feedback_func(self.total_bytes)
         chunk = self.queue.get(block=True)
+        if self.pending_error:
+            # See abort.
+            pe = self.pending_error
+            self.pending_error = None
+            raise BackupException(pe)
         if not chunk:
             self.end_of_stream = True
             raise StopIteration("No more chunks.")
@@ -1079,8 +1099,16 @@ class BackupFile(ProcessThreadContextMixin):
                 f"BackupFile: FAILURE: {self.get_exec_context_log_stamp_str()} "
                 f"path={path} {exc_to_string(ex)}"
             )
+            if self.writer_future is not None and not self.writer_future.done():
+                # The storage writer may be waiting for more data. Fail its
+                # upload so incomplete data is not stored, and wait for it.
+                self.backup_queue_iterator.abort(ex)
+                futures.wait(fs=set([self.writer_future]), return_when=ALL_COMPLETED)
             return (self.file_info, ex)
         finally:
+            if self.thread_exec is not None:
+                self.thread_exec.shutdown()
+                self.thread_exec = None
             if wi.pipe_conn is not None:
                 wi.pipe_conn.close()
                 wi.pipe_conn = None
