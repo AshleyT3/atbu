@@ -1420,7 +1420,8 @@ def validate_backup_restore(
 
         if initial_backup_stdin is not None:
             # The stdin answers the prompts that create a new local destination.
-            args1.append("--prompt")
+            # The backup history is in the home directory as well, as before.
+            args1.extend(["--prompt", "--history-in-home"])
 
         rr = run_atbu(
             pytester,
@@ -1968,7 +1969,8 @@ def validate_backup_restore_history(
 
         if i == 0 and initial_backup_stdin is not None:
             # The stdin answers the prompts that create a new local destination.
-            args1.append("--prompt")
+            # The backup history is in the home directory as well, as before.
+            args1.extend(["--prompt", "--history-in-home"])
 
         rr = run_atbu(
             pytester,
@@ -2046,7 +2048,10 @@ def validate_backup_dryrun(
     )
 
     # The stdin, if any, answers the prompts that create a new local destination.
-    prompt_args = ["--prompt"] if initial_backup_stdin is not None else []
+    # The backup history is in the home directory as well, as before.
+    prompt_args = (
+        ["--prompt", "--history-in-home"] if initial_backup_stdin is not None else []
+    )
     rr = run_atbu(
         pytester,
         tmp_path,

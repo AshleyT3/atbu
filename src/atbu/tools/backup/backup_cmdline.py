@@ -80,6 +80,7 @@ def get_local_filesystem_backup_with_wizard(
     is_prompt: bool = False,
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
+    is_history_in_home: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
     """Get the storage definition of a local filesystem backup destination,
     creating it if it does not exist.
@@ -91,6 +92,10 @@ def get_local_filesystem_backup_with_wizard(
     is True, the key is stored without password protection. If is_prompt is
     True, the user is instead asked for the name and encryption choices, where
     the key is stored in the OS keyring.
+
+    When created, the backup history is kept only in the destination, unless
+    is_history_in_home is True, where the user's home directory has the primary
+    backup history and the destination has a copy.
 
     The returned password is the one the user entered when the key was created
     without is_prompt, so the caller can use the key without asking again.
@@ -116,6 +121,21 @@ def get_local_filesystem_backup_with_wizard(
     print(f"Storage location: {str(storage_location_path)}")
     print(f"Storage definition: {str(storage_atbu_cfg.path)}")
     if storage_def is not None:
+        setup_options = [
+            option_name
+            for option_name, is_set in [
+                ("--prompt", is_prompt),
+                ("--unprotected-key", is_unprotected_key),
+                ("--keyring", is_keyring),
+                ("--history-in-home", is_history_in_home),
+            ]
+            if is_set
+        ]
+        if setup_options:
+            logging.warning(
+                f"WARNING: Ignoring {', '.join(setup_options)} because '{storage_def_name}' "
+                f"already exists. Setup options only apply when creating a new destination."
+            )
         return storage_atbu_cfg, storage_def_name, storage_def, None
 
     if not default_storage_def_name:
@@ -129,6 +149,7 @@ def get_local_filesystem_backup_with_wizard(
             storage_def_name=default_storage_def_name,
             is_unprotected_key=is_unprotected_key,
             is_keyring=is_keyring,
+            is_history_in_home=is_history_in_home,
         )
 
     print(
@@ -164,6 +185,8 @@ def get_local_filesystem_backup_with_wizard(
         unique_storage_def_name=storage_def_name,
     )
     print(f"Created storage definition {storage_def_name} for {storage_location_path}")
+    if not is_history_in_home:
+        set_backup_history_in_destination(storage_atbu_cfg=storage_atbu_cfg)
 
     desc_cred = setup_backup_encryption_wizard(
         storage_atbu_cfg=storage_atbu_cfg,
@@ -190,18 +213,34 @@ def get_local_filesystem_backup_with_wizard(
     return storage_atbu_cfg, storage_def_name, storage_def, None
 
 
+def set_backup_history_in_destination(storage_atbu_cfg: AtbuConfig):
+    """Keep the backup history (backup information) only in the destination's
+    configuration directory (i.e., "{CONFIG_DIR}/atbu-backup-info") rather than
+    the user's home directory being the primary location.
+    """
+    storage_atbu_cfg.get_general_section()[
+        CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS
+    ] = True
+    storage_atbu_cfg.set_config_backup_info_dirs(
+        bid_list=[f"{REPLACEMENT_FIELD_CONFIG_DIR}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}"]
+    )
+    print(f"The backup history is kept in the destination.")
+
+
 def create_local_filesystem_storage_def(
     storage_atbu_cfg: AtbuConfig,
     storage_location_path: Path,
     storage_def_name: str,
     is_unprotected_key: bool,
     is_keyring: bool = False,
+    is_history_in_home: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
     """Create a local filesystem storage definition without asking the user
     questions other than a password for the backup encryption key. The key is
     stored in the destination's configuration, or in the OS keyring if
-    is_keyring is True. The password is returned, or None if is_unprotected_key
-    is True.
+    is_keyring is True. The backup history is kept in the destination unless
+    is_history_in_home is True. The password is returned, or None if
+    is_unprotected_key is True.
     """
     if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
         raise InvalidCommandLineArgument(
@@ -239,6 +278,8 @@ def create_local_filesystem_storage_def(
         unique_storage_def_name=storage_def_name,
     )
     print(f"Created storage definition {storage_def_name} for {storage_location_path}")
+    if not is_history_in_home:
+        set_backup_history_in_destination(storage_atbu_cfg=storage_atbu_cfg)
 
     password = None
     if not is_unprotected_key:
@@ -314,6 +355,7 @@ def handle_new_local_filesystem_storage_def(
     is_prompt: bool = False,
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
+    is_history_in_home: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
 
     if not storage_location:
@@ -332,6 +374,7 @@ def handle_new_local_filesystem_storage_def(
         is_prompt=is_prompt,
         is_unprotected_key=is_unprotected_key,
         is_keyring=is_keyring,
+        is_history_in_home=is_history_in_home,
     )
 
     return atbu_cfg_to_use, storage_def_name, storage_def, password
@@ -427,6 +470,7 @@ def handle_backup(args):
             is_prompt=args.prompt,
             is_unprotected_key=args.unprotected_key,
             is_keyring=args.keyring,
+            is_history_in_home=args.history_in_home,
         )
 
     backup_process_lock = atbu_cfg_to_use.access_process_lock()

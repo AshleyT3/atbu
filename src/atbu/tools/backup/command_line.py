@@ -854,6 +854,15 @@ With --keyring, the key is stored in the OS keyring without password protection.
 the OS keyring instead of the destination's configuration.
 """,
     )
+    parser_backup.add_argument(
+        "--history-in-home",
+        action="store_true",
+        default=False,
+        help="""When creating a new local backup destination, keep the primary backup history in
+your home directory's configuration folder, with a copy in the destination. By default, a new
+local destination keeps its backup history only in the destination.
+""",
+    )
     parser_backup.set_defaults(func=handle_backup)
 
     #

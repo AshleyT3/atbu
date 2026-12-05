@@ -105,12 +105,25 @@ def test_new_dest_key_password_protected_in_dest(tmp_path: Path, monkeypatch):
 
 
 class _StubBackup:
-    """Stands in for Backup, capturing the storage definition it is given."""
+    """Stands in for Backup, capturing the storage definition and backup
+    history directories it is given.
+    """
 
     storage_defs = []
+    backup_info_dirs = []
 
-    def __init__(self, storage_def, **kwargs):
+    def __init__(
+        self,
+        storage_def,
+        primary_backup_info_dir,
+        secondary_backup_info_dirs,
+        **kwargs,
+    ):
         _StubBackup.storage_defs.append(storage_def)
+        _StubBackup.backup_info_dirs.append(
+            [Path(primary_backup_info_dir)]
+            + [Path(bid) for bid in secondary_backup_info_dirs]
+        )
 
     def __enter__(self):
         return self
@@ -145,6 +158,7 @@ def test_new_dest_backup_asks_password_once(tmp_path: Path, monkeypatch):
         credentials, "prompt_for_password_with_yubikey_opt", prompt_password
     )
     _StubBackup.storage_defs = []
+    _StubBackup.backup_info_dirs = []
     monkeypatch.setattr(backup_cmdline, "Backup", _StubBackup)
 
     args = create_argparse().parse_args(
@@ -253,7 +267,10 @@ def _run_backup_new_dest(tmp_path: Path, monkeypatch, options: list[str]) -> lis
     monkeypatch.setattr(
         credentials, "prompt_for_password_with_yubikey_opt", prompt_password
     )
+    # With --prompt, ENTER answers each setup question with its default.
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
     _StubBackup.storage_defs = []
+    _StubBackup.backup_info_dirs = []
     monkeypatch.setattr(backup_cmdline, "Backup", _StubBackup)
 
     args = create_argparse().parse_args(
@@ -314,12 +331,23 @@ def test_backup_restore_unprotected_key(tmp_path: Path):
     atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
     assert atbu_path is not None
 
+    def change_source():
+        # A second backup must use the backup history to skip unchanged files.
+        (source_dir / "test-file-0.bin").write_bytes(os.urandom(64 * 1024))
+
     # No stdin: a new destination with --unprotected-key asks no questions.
+    # The backup history is kept only in the destination.
     outputs = []
     for args in [
         ["backup", str(source_dir), str(dest_dir), "--full", "--unprotected-key"],
+        change_source,
+        ["backup", str(source_dir), str(dest_dir), "--incremental-plus"],
+        ["verify", str(dest_dir), "backup:last", "files:*", "--compare"],
         ["restore", str(dest_dir), "backup:last", "files:*", str(restore_dir)],
     ]:
+        if callable(args):
+            args()
+            continue
         proc = subprocess.run(
             [atbu_path, *args],
             stdin=subprocess.DEVNULL,
@@ -333,6 +361,68 @@ def test_backup_restore_unprotected_key(tmp_path: Path):
         assert proc.returncode == 0, outputs[-1]
 
     assert "without password protection" in outputs[0]
+    # The incremental backup found the first backup in the history.
+    assert "Total unchanged files ....................... 4" in outputs[1]
+    assert list((dest_dir / ".atbu" / "atbu-backup-info").glob("test-dest.atbuinf"))
+    # Nothing is kept in the home directory. The ".atbu" folder itself is
+    # created for the process lock file, which is deleted after use.
+    assert not list((home_dir / ".atbu").iterdir())
     for i in range(5):
         name = f"test-file-{i}.bin"
         assert (restore_dir / name).read_bytes() == (source_dir / name).read_bytes()
+
+
+@pytest.mark.parametrize(
+    "options,is_history_in_home",
+    [
+        ([], False),
+        (["--keyring", "--unprotected-key"], False),
+        (["--prompt"], False),
+        (["--history-in-home"], True),
+        (["--prompt", "--history-in-home"], True),
+    ],
+)
+def test_new_dest_history_location(
+    tmp_path: Path, monkeypatch, test_credential_store, options, is_history_in_home
+):
+    _run_backup_new_dest(tmp_path, monkeypatch, options)
+
+    home_bid = (tmp_path / "home" / ".atbu" / "atbu-backup-info").resolve()
+    dest_bid = (tmp_path / "test-dest" / ".atbu" / "atbu-backup-info").resolve()
+    if is_history_in_home:
+        # As before: the primary backup history is in the home directory, with
+        # a copy in the destination.
+        assert _StubBackup.backup_info_dirs == [[home_bid, dest_bid]]
+    else:
+        assert _StubBackup.backup_info_dirs == [[dest_bid]]
+
+
+def test_existing_dest_setup_options_ignored_with_warning(
+    tmp_path: Path, monkeypatch, caplog
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_unprotected_key=True,
+    )
+    atbu_cfg, _, _ = backup_cmdline.get_local_filesystem_backup_info(
+        storage_location_path=dest_dir
+    )
+    backup_info_dirs = atbu_cfg.get_backup_info_dirs()
+
+    caplog.clear()
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_keyring=True,
+        is_history_in_home=True,
+    )
+
+    assert (
+        "Ignoring --keyring, --history-in-home because 'test-dest' already exists."
+        in caplog.text
+    )
+    atbu_cfg, _, _ = backup_cmdline.get_local_filesystem_backup_info(
+        storage_location_path=dest_dir
+    )
+    assert atbu_cfg.get_backup_info_dirs() == backup_info_dirs

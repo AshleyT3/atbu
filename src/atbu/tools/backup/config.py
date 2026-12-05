@@ -1013,7 +1013,6 @@ configuration, you can choose to have one created for you.
             list[Path]: The list of backup information directories, the first of
                 which is considered the "primary" backup information directory.
         """
-        default_bid = AtbuConfig.get_default_backup_info_dir().resolve()
         cfg_bids_resolved = self.get_resolved_config_backup_info_dirs()
         cfg_no_default_bid = AtbuConfig._get_config_bool(
             self.get_general_section(),
@@ -1024,6 +1023,8 @@ configuration, you can choose to have one created for you.
             # Original and still the current default behavior, if not overridden using the
             # CONFIG_VALUE_NAME_NO_DEFAULT_BACKUP_INFO_DIR setting, is for the user's HOME
             # .atbu/backup-info-dir to be the primary backup info dir.
+            # (get_default_backup_info_dir creates the directory, so it is only called here.)
+            default_bid = AtbuConfig.get_default_backup_info_dir().resolve()
             cfg_bids_resolved.insert(0, default_bid)
             # ...and for filesystem storage definitions, the secondary backup information
             # directory is in the target storage configuration directory (aka the "config"

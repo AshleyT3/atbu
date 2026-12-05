@@ -124,6 +124,7 @@ def test_backup_ctrl_c_records_backed_up_files(tmp_path: Path):
             str(dest_dir),
             "--full",
             "--prompt",
+            "--history-in-home",
         ],
         env=env,
         creationflags=subprocess.CREATE_NO_WINDOW,

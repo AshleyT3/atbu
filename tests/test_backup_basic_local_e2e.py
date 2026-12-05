@@ -160,6 +160,7 @@ def test_verify_digest_only(
             source_directory,
             backup_directory,
             "--prompt",
+            "--history-in-home",
             stdin=stdin_bytes,
             log_base_name="backup",
         )
@@ -215,6 +216,7 @@ def test_verify_compare_local(
             source_directory,
             backup_directory,
             "--prompt",
+            "--history-in-home",
             stdin=stdin_bytes,
             log_base_name="backup",
         )
@@ -380,6 +382,7 @@ def test_credential_export_import(
         source_directory,
         backup_directory,
         "--prompt",
+        "--history-in-home",
         stdin=stdin_bytes,
         log_base_name="backup",
     )
@@ -441,6 +444,7 @@ def test_credential_and_backup_info_recovery(
         source_directory,
         backup_directory,
         "--prompt",
+        "--history-in-home",
         stdin=stdin_bytes,
         log_base_name="backup",
     )
