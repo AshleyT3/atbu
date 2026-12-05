@@ -176,13 +176,34 @@ def setup_backup_encryption_wizard(
             f"Encryption is already enabled for storage_def={storage_def_name}."
         )
     cba_password = backup_password_prompt_wizard()
+    return create_backup_encryption_credential(
+        storage_def_name=storage_def_name,
+        password=cba_password,
+    )
+
+
+def create_backup_encryption_credential(
+    storage_def_name: str,
+    password: CredentialByteArray,
+) -> DescribedCredential:
+    """Create a new backup encryption key, password-protected if password is
+    not None.
+
+    Args:
+        storage_def_name (str): The storage definition name.
+        password (CredentialByteArray): The password, or None for no password.
+
+    Returns:
+        DescribedCredential: The DescribedCredential with a credential attribute
+            that has its password in the clear if a password was specified.
+    """
     print(f"Creating backup encryption key...", end="")
     credential = CredentialAesKey()
     credential.create_key()
     print(f"created.")
-    if cba_password is not None:
+    if password is not None:
         print(f"Setting password.")
-        credential.set(password=cba_password)
+        credential.set(password=password)
     else:
         print(
             f"No password set because you want to keep the backup encryption key unencrypted."

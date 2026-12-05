@@ -47,6 +47,7 @@ from atbu.tools.backup.config_migration_helpers import (
 
 from .constants import *
 from .exception import *
+from .credentials import CredentialByteArray
 from .storage_def_credentials import (
     StorageDefCredentialSet,
     restore_keyring_secrets,
@@ -432,7 +433,16 @@ configuration, you can choose to have one created for you.
             backup_path.unlink(missing_ok=True)
             self._path.rename(backup_path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._path, "w", encoding="utf-8") as config_file:
+        # The configuration can contain secrets (e.g., a backup encryption key),
+        # so create it readable/writable by the owner only. On Windows, mode only
+        # affects the read-only attribute, so the file gets the permissions
+        # inherited from its folder.
+        fd = os.open(
+            self._path,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+        with open(fd, "w", encoding="utf-8") as config_file:
             config_file.write(json.dumps(self._cfg, indent=4))
 
     def load_config_file(self, create_if_not_exist: bool = True):
@@ -1127,17 +1137,28 @@ configuration, you can choose to have one created for you.
         return storage_def
 
     def get_storage_def_with_resolved_secrets_deep_copy(
-        self, storage_def_name: str, keep_secrets_base64_encoded: bool = False
+        self,
+        storage_def_name: str,
+        keep_secrets_base64_encoded: bool = False,
+        password: CredentialByteArray = None,
     ) -> dict:
         cred_set = self.get_storage_def_cred_set_with_resolved_secrets_deep_copy(
             storage_def_name=storage_def_name,
             keep_secrets_base64_encoded=keep_secrets_base64_encoded,
+            password=password,
         )
         return cred_set.storage_def_dict
 
     def get_storage_def_cred_set_with_resolved_secrets_deep_copy(
-        self, storage_def_name: str, keep_secrets_base64_encoded: bool = False
+        self,
+        storage_def_name: str,
+        keep_secrets_base64_encoded: bool = False,
+        password: CredentialByteArray = None,
     ) -> StorageDefCredentialSet:
+        """Returns the storage definition's credential set with its secrets
+        resolved. If password is None, the user is asked for the password of
+        any password-protected credential.
+        """
         storage_def_dict = self.get_storage_def_dict_deep_copy(
             storage_def_name=storage_def_name,
         )
@@ -1154,6 +1175,7 @@ configuration, you can choose to have one created for you.
         cred_set.populate()
         cred_set.unprotect(
             base64_encoded_secrets=keep_secrets_base64_encoded,
+            password=password,
         )
         return cred_set
 

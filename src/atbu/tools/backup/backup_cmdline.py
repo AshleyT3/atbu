@@ -32,7 +32,15 @@ from .config import (
     parse_storage_def_specifier,
 )
 from .storage_def_credentials import StorageDefCredentialSet
-from .creds_cmdline import setup_backup_encryption_wizard
+from .credentials import (
+    CredentialByteArray,
+    CredentialStore,
+    prompt_for_password_with_yubikey_opt,
+)
+from .creds_cmdline import (
+    create_backup_encryption_credential,
+    setup_backup_encryption_wizard,
+)
 from .backup_selections import get_local_file_information
 from .backup_constants import DatabaseFileType
 from .backup_core import Backup, StorageDefinition
@@ -69,7 +77,29 @@ def get_local_filesystem_backup_info(
 def get_local_filesystem_backup_with_wizard(
     storage_location_path: Union[str, Path],
     default_storage_def_name: str = None,
-) -> tuple[AtbuConfig, str, dict]:
+    is_prompt: bool = False,
+    is_unprotected_key: bool = False,
+    is_keyring: bool = False,
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
+    """Get the storage definition of a local filesystem backup destination,
+    creating it if it does not exist.
+
+    When created, the storage definition name is the destination folder name,
+    and the backup is encrypted with a key stored in the destination's
+    configuration, protected by a password the user is asked for. If is_keyring
+    is True, the key is stored in the OS keyring instead. If is_unprotected_key
+    is True, the key is stored without password protection. If is_prompt is
+    True, the user is instead asked for the name and encryption choices, where
+    the key is stored in the OS keyring.
+
+    The returned password is the one the user entered when the key was created
+    without is_prompt, so the caller can use the key without asking again.
+    Otherwise, it is None.
+    """
+    if is_prompt and (is_unprotected_key or is_keyring):
+        raise InvalidCommandLineArgument(
+            f"The --prompt option cannot be used with --unprotected-key or --keyring."
+        )
     storage_location_path = convert_to_pathlib_path(storage_location_path)
     if storage_location_path is None or storage_location_path.is_file():
         raise InvalidCommandLineArgument(
@@ -86,11 +116,21 @@ def get_local_filesystem_backup_with_wizard(
     print(f"Storage location: {str(storage_location_path)}")
     print(f"Storage definition: {str(storage_atbu_cfg.path)}")
     if storage_def is not None:
-        return storage_atbu_cfg, storage_def_name, storage_def
+        return storage_atbu_cfg, storage_def_name, storage_def, None
 
     if not default_storage_def_name:
         default_storage_def_name = os.path.split(storage_location_path)[1]
     default_storage_def_name = default_storage_def_name.lower()
+
+    if not is_prompt:
+        return create_local_filesystem_storage_def(
+            storage_atbu_cfg=storage_atbu_cfg,
+            storage_location_path=storage_location_path,
+            storage_def_name=default_storage_def_name,
+            is_unprotected_key=is_unprotected_key,
+            is_keyring=is_keyring,
+        )
+
     print(
         f"Backup destinations require a storage definition which retains information about the"
     )
@@ -147,7 +187,107 @@ def get_local_filesystem_backup_with_wizard(
     storage_atbu_cfg.save_config_file()
     print(f"{storage_atbu_cfg.path} has been saved.")
 
-    return storage_atbu_cfg, storage_def_name, storage_def
+    return storage_atbu_cfg, storage_def_name, storage_def, None
+
+
+def create_local_filesystem_storage_def(
+    storage_atbu_cfg: AtbuConfig,
+    storage_location_path: Path,
+    storage_def_name: str,
+    is_unprotected_key: bool,
+    is_keyring: bool = False,
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
+    """Create a local filesystem storage definition without asking the user
+    questions other than a password for the backup encryption key. The key is
+    stored in the destination's configuration, or in the OS keyring if
+    is_keyring is True. The password is returned, or None if is_unprotected_key
+    is True.
+    """
+    if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
+        raise InvalidCommandLineArgument(
+            f"A storage definition named '{storage_def_name}' already exists. "
+            f"Use --prompt to choose another name."
+        )
+    if not is_storage_def_name_ok(storage_def_name=storage_def_name):
+        raise InvalidCommandLineArgument(
+            f"The destination folder name '{storage_def_name}' cannot be used as the "
+            f"storage definition name (letters, numbers, spaces). "
+            f"Use --prompt to choose another name."
+        )
+    if is_keyring:
+        # The keyring entry is named after the storage definition. An existing
+        # entry may hold the key of another destination with the same folder
+        # name, so it is never overwritten.
+        try:
+            CredentialStore().provider.get_cred_bytes(
+                config_name=storage_def_name,
+                credential_name=CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+            )
+            is_keyring_entry_exists = True
+        except CredentialNotFoundError:
+            is_keyring_entry_exists = False
+        if is_keyring_entry_exists:
+            raise InvalidCommandLineArgument(
+                f"The OS keyring already has a backup encryption key for '{storage_def_name}', "
+                f"possibly for another destination with the same folder name. "
+                f"Use --prompt to choose another name."
+            )
+    key_location = "the OS keyring" if is_keyring else "the destination"
+    print(f"Creating backup storage definition '{storage_def_name}'...")
+    storage_def_name, storage_def = storage_atbu_cfg.create_filesystem_storage_def(
+        storage_location_path=storage_location_path,
+        unique_storage_def_name=storage_def_name,
+    )
+    print(f"Created storage definition {storage_def_name} for {storage_location_path}")
+
+    password = None
+    if not is_unprotected_key:
+        print(
+            f"The backup will be encrypted. Its encryption key is stored in "
+            f"{key_location}, protected by a password you will need for each backup "
+            f"and restore."
+        )
+        password = prompt_for_password_with_yubikey_opt(
+            prompt="Enter a password for this backup:",
+            prompt_again="Enter a password for this backup again:",
+        )
+    # The credential gets its own copy of the password because protect() clears
+    # it, while the password is returned for the caller's use.
+    desc_cred = create_backup_encryption_credential(
+        storage_def_name=storage_def_name,
+        password=CredentialByteArray(password) if password is not None else None,
+    )
+    cred_set = StorageDefCredentialSet(
+        storage_def_name=storage_def_name,
+        storage_def_dict=storage_def,
+    )
+    cred_set.append(
+        desc_cred=desc_cred,
+        affected_config_path_parts=CRED_SECRET_KIND_ENCRYPTION.split("-"),
+    )
+    cred_set.protect()
+    if is_keyring:
+        cred_set.save()
+    else:
+        cred_set.save_to_config()
+
+    print(f"Saving {storage_atbu_cfg.path}")
+    storage_atbu_cfg.save_config_file()
+    print(f"{storage_atbu_cfg.path} has been saved.")
+    if is_unprotected_key and is_keyring:
+        logging.warning(
+            f"WARNING: The backup encryption key is stored without password "
+            f"protection in the OS keyring. Programs and people with access to "
+            f"your user account may be able to use it to decrypt the backup."
+        )
+    elif is_unprotected_key:
+        logging.warning(
+            f"WARNING: The backup encryption key is stored without password "
+            f"protection in {storage_atbu_cfg.path}. Anyone who can read that file "
+            f"can decrypt the backup."
+        )
+
+    return storage_atbu_cfg, storage_def_name, storage_def, password
 
 
 def establish_storage_path_location():
@@ -169,8 +309,12 @@ def establish_storage_path_location():
 
 
 def handle_new_local_filesystem_storage_def(
-    default_storage_def_name: str, storage_location: str
-) -> tuple[AtbuConfig, str, dict]:
+    default_storage_def_name: str,
+    storage_location: str,
+    is_prompt: bool = False,
+    is_unprotected_key: bool = False,
+    is_keyring: bool = False,
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
 
     if not storage_location:
         storage_location = establish_storage_path_location()
@@ -181,12 +325,16 @@ def handle_new_local_filesystem_storage_def(
         atbu_cfg_to_use,
         storage_def_name,
         storage_def,
+        password,
     ) = get_local_filesystem_backup_with_wizard(
         storage_location_path=storage_location,
         default_storage_def_name=default_storage_def_name,
+        is_prompt=is_prompt,
+        is_unprotected_key=is_unprotected_key,
+        is_keyring=is_keyring,
     )
 
-    return atbu_cfg_to_use, storage_def_name, storage_def
+    return atbu_cfg_to_use, storage_def_name, storage_def, password
 
 
 def handle_backup(args):
@@ -242,6 +390,8 @@ def handle_backup(args):
     # it's a storage config in the user's default config directory.
     #
     atbu_cfg_to_use: AtbuConfig = None
+    # The password entered when a new local destination is created, if any.
+    new_storage_def_password = None
 
     storage_def_name = parse_storage_def_specifier(storage_location=dest_location)
     if storage_def_name:
@@ -266,8 +416,17 @@ def handle_backup(args):
         #
         # Local filesystem storage:
         #
-        atbu_cfg_to_use, storage_def_name, _ = handle_new_local_filesystem_storage_def(
-            default_storage_def_name=None, storage_location=dest_location
+        (
+            atbu_cfg_to_use,
+            storage_def_name,
+            _,
+            new_storage_def_password,
+        ) = handle_new_local_filesystem_storage_def(
+            default_storage_def_name=None,
+            storage_location=dest_location,
+            is_prompt=args.prompt,
+            is_unprotected_key=args.unprotected_key,
+            is_keyring=args.keyring,
         )
 
     backup_process_lock = atbu_cfg_to_use.access_process_lock()
@@ -277,8 +436,12 @@ def handle_backup(args):
             backup_info_dirs = [str(bid) for bid in atbu_cfg_to_use.get_backup_info_dirs()]
 
             storage_def_dict = atbu_cfg_to_use.get_storage_def_with_resolved_secrets_deep_copy(
-                storage_def_name=storage_def_name
+                storage_def_name=storage_def_name,
+                password=new_storage_def_password,
             )
+            if new_storage_def_password is not None:
+                new_storage_def_password.zero_array()
+                new_storage_def_password = None
 
             storage_def = StorageDefinition.storage_def_from_dict(
                 storage_def_name=storage_def_name, storage_def_dict=storage_def_dict

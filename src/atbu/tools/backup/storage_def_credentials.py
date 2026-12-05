@@ -284,6 +284,23 @@ class StorageDefCredentialSet:
                 print(f"Rollback error: {ex2}")
             raise
 
+    def save_to_config(self):
+        """Store each credential in the storage definition itself rather than in
+        the credential store (i.e., OS keyring). A password-protected credential
+        is stored encrypted, otherwise it is stored unencrypted. The caller
+        saves the configuration.
+        """
+        for storage_def_cred in self.storage_def_creds:
+            desc_cred = storage_def_cred.desc_cred
+            storage_def_cred.affected_section[
+                storage_def_cred.affected_section_key
+            ] = base64.b64encode(
+                desc_cred.credential.get_material_as_bytes()
+            ).decode("utf-8")
+            storage_def_cred.affected_section[
+                CONFIG_PASSWORD_TYPE
+            ] = desc_cred.credential_kind
+
     def get_desc_cred(
         self,
         credential_name: str,

@@ -1418,6 +1418,10 @@ def validate_backup_restore(
         if db_type is not None:
             args1.extend(["--db-type", db_type])
 
+        if initial_backup_stdin is not None:
+            # The stdin answers the prompts that create a new local destination.
+            args1.append("--prompt")
+
         rr = run_atbu(
             pytester,
             tmp_path,
@@ -1962,6 +1966,10 @@ def validate_backup_restore_history(
         elif db_type is not None:
             args1.extend(["--db-type", db_type])
 
+        if i == 0 and initial_backup_stdin is not None:
+            # The stdin answers the prompts that create a new local destination.
+            args1.append("--prompt")
+
         rr = run_atbu(
             pytester,
             tmp_path,
@@ -2037,6 +2045,8 @@ def validate_backup_dryrun(
         dst_dir=source_directory_original,
     )
 
+    # The stdin, if any, answers the prompts that create a new local destination.
+    prompt_args = ["--prompt"] if initial_backup_stdin is not None else []
     rr = run_atbu(
         pytester,
         tmp_path,
@@ -2044,6 +2054,7 @@ def validate_backup_dryrun(
         "-f",
         str(source_directory),
         storage_specifier,
+        *prompt_args,
         stdin=initial_backup_stdin,
         timeout=backup_timeout,
         log_base_name=f"backup-initial",

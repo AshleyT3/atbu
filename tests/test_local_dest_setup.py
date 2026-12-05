@@ -1,0 +1,338 @@
+# Copyright 2022 Ashley R. Thomas
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+r"""New local backup destination setup tests. These tests do not use the OS
+keyring: the backup encryption key is stored in the destination's configuration.
+"""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+import atbu.tools.backup.backup_cmdline as backup_cmdline
+import atbu.tools.backup.credentials as credentials
+from atbu.tools.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
+from atbu.tools.backup.command_line import create_argparse
+from atbu.tools.backup.config import AtbuConfig
+from atbu.tools.backup.constants import (
+    CONFIG_KEY_VALUE_KEYRING_INDIRECTION,
+    CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+    CONFIG_PASSWORD_TYPE,
+    CONFIG_SECTION_ENCRYPTION,
+    CONFIG_VALUE_NAME_ENCRYPTION_KEY,
+)
+from atbu.tools.backup.credentials import CredentialByteArray, CredentialStoreProvider
+from atbu.tools.backup.exception import (
+    CredentialNotFoundError,
+    InvalidCommandLineArgument,
+    PasswordAuthenticationFailure,
+)
+
+TEST_PASSWORD = "test-password"
+
+
+def _isolate_home(monkeypatch, home_dir: Path):
+    # The user's default configuration folder is in the home directory.
+    home_dir.mkdir(exist_ok=True)
+    monkeypatch.setenv("USERPROFILE", str(home_dir))
+    monkeypatch.setenv("HOME", str(home_dir))
+
+
+def _get_encryption_section(dest_dir: Path) -> tuple[str, dict]:
+    atbu_cfg, storage_def_name, storage_def = (
+        backup_cmdline.get_local_filesystem_backup_info(storage_location_path=dest_dir)
+    )
+    assert atbu_cfg is not None
+    return storage_def_name, storage_def[CONFIG_SECTION_ENCRYPTION]
+
+
+def _resolve_encryption_key(dest_dir: Path) -> CredentialByteArray:
+    atbu_cfg, storage_def_name, _ = backup_cmdline.get_local_filesystem_backup_info(
+        storage_location_path=dest_dir
+    )
+    storage_def_dict = atbu_cfg.get_storage_def_with_resolved_secrets_deep_copy(
+        storage_def_name=storage_def_name
+    )
+    return storage_def_dict[CONFIG_SECTION_ENCRYPTION][CONFIG_VALUE_NAME_ENCRYPTION_KEY]
+
+
+def test_new_dest_key_password_protected_in_dest(tmp_path: Path, monkeypatch):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    entered_passwords = [TEST_PASSWORD]
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        return CredentialByteArray(entered_passwords[-1].encode("utf-8"))
+
+    monkeypatch.setattr(
+        backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    monkeypatch.setattr(
+        credentials, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+
+    _, storage_def_name, _, _ = get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+    )
+
+    # The name defaults to the destination folder name, and the key is in the
+    # destination's configuration, not the keyring.
+    assert storage_def_name == "test-dest"
+    _, enc_section = _get_encryption_section(dest_dir)
+    assert enc_section[CONFIG_VALUE_NAME_ENCRYPTION_KEY] != CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+    assert CONFIG_PASSWORD_TYPE in enc_section
+
+    # The key is usable with the password.
+    assert len(_resolve_encryption_key(dest_dir)) * 8 == 256
+
+    # The key is not usable with another password.
+    entered_passwords.append("test-wrong-password")
+    with pytest.raises(PasswordAuthenticationFailure):
+        _resolve_encryption_key(dest_dir)
+
+
+class _StubBackup:
+    """Stands in for Backup, capturing the storage definition it is given."""
+
+    storage_defs = []
+
+    def __init__(self, storage_def, **kwargs):
+        _StubBackup.storage_defs.append(storage_def)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def backup_files(self):
+        pass
+
+    def is_completely_successful(self):
+        return True
+
+
+def test_new_dest_backup_asks_password_once(tmp_path: Path, monkeypatch):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    # Test data only.
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    (source_dir / "test-file.txt").write_text("test data")
+    dest_dir = tmp_path / "test-dest"
+    prompts = []
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        prompts.append(prompt)
+        return CredentialByteArray(TEST_PASSWORD.encode("utf-8"))
+
+    monkeypatch.setattr(
+        backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    monkeypatch.setattr(
+        credentials, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    _StubBackup.storage_defs = []
+    monkeypatch.setattr(backup_cmdline, "Backup", _StubBackup)
+
+    args = create_argparse().parse_args(
+        ["backup", str(source_dir), str(dest_dir), "--full"]
+    )
+    assert args.func(args) == 0
+
+    # Creating the destination asks for the password (entered twice, one call),
+    # and the backup uses that password rather than asking again.
+    assert len(prompts) == 1
+    assert len(_StubBackup.storage_defs) == 1
+
+
+def test_new_dest_unprotected_key_in_dest(tmp_path: Path, monkeypatch):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        raise AssertionError("No password prompt expected.")
+
+    monkeypatch.setattr(
+        backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    monkeypatch.setattr(
+        credentials, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_unprotected_key=True,
+    )
+
+    _, enc_section = _get_encryption_section(dest_dir)
+    assert enc_section[CONFIG_VALUE_NAME_ENCRYPTION_KEY] != CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+    assert len(_resolve_encryption_key(dest_dir)) * 8 == 256
+
+
+@pytest.mark.parametrize(
+    "other_option",
+    [
+        {"is_unprotected_key": True},
+        {"is_keyring": True},
+    ],
+)
+def test_new_dest_prompt_option_conflict(tmp_path: Path, monkeypatch, other_option):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    with pytest.raises(Exception, match="cannot be used with"):
+        get_local_filesystem_backup_with_wizard(
+            storage_location_path=tmp_path / "test-dest",
+            is_prompt=True,
+            **other_option,
+        )
+
+
+class _TestCredentialStoreProvider(CredentialStoreProvider):
+    """An in-memory credential store standing in for the OS keyring."""
+
+    creds = {}
+
+    def set_cred_bytes(self, config_name, credential_name, cred_ascii_bytes):
+        _TestCredentialStoreProvider.creds[(config_name, credential_name)] = (
+            CredentialByteArray(cred_ascii_bytes)
+        )
+
+    def get_cred_bytes(self, config_name, credential_name):
+        cred_ascii_bytes = _TestCredentialStoreProvider.creds.get(
+            (config_name, credential_name)
+        )
+        if cred_ascii_bytes is None:
+            raise CredentialNotFoundError(
+                f"The credential was not found: config_name={config_name}"
+            )
+        return CredentialByteArray(cred_ascii_bytes)
+
+    def delete_cred_bytes(self, config_name, credential_name):
+        del _TestCredentialStoreProvider.creds[(config_name, credential_name)]
+
+
+@pytest.fixture
+def test_credential_store(monkeypatch):
+    _TestCredentialStoreProvider.creds = {}
+    monkeypatch.setattr(
+        credentials, "_credential_provider_cls", _TestCredentialStoreProvider
+    )
+    return _TestCredentialStoreProvider.creds
+
+
+def _run_backup_new_dest(tmp_path: Path, monkeypatch, options: list[str]) -> list[str]:
+    """Run 'atbu backup' to a new local destination with a stand-in Backup.
+    Returns the password prompts.
+    """
+    _isolate_home(monkeypatch, tmp_path / "home")
+    # Test data only.
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    (source_dir / "test-file.txt").write_text("test data")
+    prompts = []
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        prompts.append(prompt)
+        return CredentialByteArray(TEST_PASSWORD.encode("utf-8"))
+
+    monkeypatch.setattr(
+        backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    monkeypatch.setattr(
+        credentials, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+    _StubBackup.storage_defs = []
+    monkeypatch.setattr(backup_cmdline, "Backup", _StubBackup)
+
+    args = create_argparse().parse_args(
+        ["backup", str(source_dir), str(tmp_path / "test-dest"), "--full", *options]
+    )
+    assert args.func(args) == 0
+    assert len(_StubBackup.storage_defs) == 1
+    return prompts
+
+
+@pytest.mark.parametrize(
+    "options,expected_prompt_count",
+    [
+        (["--keyring"], 1),
+        (["--keyring", "--unprotected-key"], 0),
+    ],
+)
+def test_new_dest_key_in_keyring(
+    tmp_path: Path, monkeypatch, test_credential_store, options, expected_prompt_count
+):
+    prompts = _run_backup_new_dest(tmp_path, monkeypatch, options)
+
+    assert len(prompts) == expected_prompt_count
+    _, enc_section = _get_encryption_section(tmp_path / "test-dest")
+    assert enc_section[CONFIG_VALUE_NAME_ENCRYPTION_KEY] == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+    assert ("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION) in test_credential_store
+    assert len(_resolve_encryption_key(tmp_path / "test-dest")) * 8 == 256
+
+
+def test_new_dest_keyring_entry_exists_not_overwritten(
+    tmp_path: Path, monkeypatch, test_credential_store
+):
+    # Test data only: stands in for another destination's key.
+    existing = CredentialByteArray(b"a:dGVzdC1rZXk=")
+    test_credential_store[("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)] = (
+        existing
+    )
+
+    with pytest.raises(InvalidCommandLineArgument, match="already has a backup encryption key"):
+        _run_backup_new_dest(tmp_path, monkeypatch, ["--keyring", "--unprotected-key"])
+
+    assert test_credential_store[
+        ("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)
+    ] == CredentialByteArray(b"a:dGVzdC1rZXk=")
+
+
+def test_backup_restore_unprotected_key(tmp_path: Path):
+    # Test data only: random content.
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for i in range(5):
+        (source_dir / f"test-file-{i}.bin").write_bytes(os.urandom(64 * 1024))
+    dest_dir = tmp_path / "test-dest"
+    restore_dir = tmp_path / "restore"
+    home_dir = tmp_path / "home"
+    home_dir.mkdir()
+    env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
+    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    assert atbu_path is not None
+
+    # No stdin: a new destination with --unprotected-key asks no questions.
+    outputs = []
+    for args in [
+        ["backup", str(source_dir), str(dest_dir), "--full", "--unprotected-key"],
+        ["restore", str(dest_dir), "backup:last", "files:*", str(restore_dir)],
+    ]:
+        proc = subprocess.run(
+            [atbu_path, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+            check=False,
+        )
+        outputs.append(proc.stdout + proc.stderr)
+        assert proc.returncode == 0, outputs[-1]
+
+    assert "without password protection" in outputs[0]
+    for i in range(5):
+        name = f"test-file-{i}.bin"
+        assert (restore_dir / name).read_bytes() == (source_dir / name).read_bytes()

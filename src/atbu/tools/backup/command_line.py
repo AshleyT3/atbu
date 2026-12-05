@@ -827,6 +827,33 @@ convenience of the JSON text file is both managable and worthwhile.""",
         default=False,
         help="Show what files would be backed up without performing a backup.",
     )
+    parser_backup.add_argument(
+        "--prompt",
+        action="store_true",
+        default=False,
+        help="""When creating a new local backup destination, ask for the storage definition name
+and encryption choices instead of using the defaults. With these prompts, the backup encryption
+key is stored in the OS keyring.
+""",
+    )
+    parser_backup.add_argument(
+        "--unprotected-key",
+        action="store_true",
+        default=False,
+        help="""When creating a new local backup destination, store the backup encryption key in
+the destination's configuration without password protection, so backups and restores do not
+ask for a password. Anyone who can read the destination's configuration can decrypt the backup.
+With --keyring, the key is stored in the OS keyring without password protection.
+""",
+    )
+    parser_backup.add_argument(
+        "--keyring",
+        action="store_true",
+        default=False,
+        help="""When creating a new local backup destination, store the backup encryption key in
+the OS keyring instead of the destination's configuration.
+""",
+    )
     parser_backup.set_defaults(func=handle_backup)
 
     #

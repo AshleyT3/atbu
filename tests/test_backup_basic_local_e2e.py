@@ -159,6 +159,7 @@ def test_verify_digest_only(
             "--incremental-plus",
             source_directory,
             backup_directory,
+            "--prompt",
             stdin=stdin_bytes,
             log_base_name="backup",
         )
@@ -213,6 +214,7 @@ def test_verify_compare_local(
             "--incremental-plus",
             source_directory,
             backup_directory,
+            "--prompt",
             stdin=stdin_bytes,
             log_base_name="backup",
         )
@@ -377,6 +379,7 @@ def test_credential_export_import(
         "--full",
         source_directory,
         backup_directory,
+        "--prompt",
         stdin=stdin_bytes,
         log_base_name="backup",
     )
@@ -437,6 +440,7 @@ def test_credential_and_backup_info_recovery(
         "--full",
         source_directory,
         backup_directory,
+        "--prompt",
         stdin=stdin_bytes,
         log_base_name="backup",
     )
