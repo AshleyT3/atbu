@@ -2508,20 +2508,15 @@ class Backup:
                 )
             )
             return
-        if f.exception():
-            msg = (
-                f"There was an error during backup of the backup information: "
-                f"{exc_to_string(f.exception())}"
-            )
-            logging.error(msg)
-            self.anomalies.append(
-                BackupAnomaly(
-                    kind=ANOMALY_KIND_EXCEPTION,
-                    file_info=fi_backup_info,
-                    exception=f.exception(),
-                    message=msg,
-                )
-            )
+        # Evaluate the result as for any other file. Besides a Future exception,
+        # the backup can fail with its exception in the work item or file info.
+        fi_result = file_operation_future_result(
+            f=f,
+            anomalies=self.anomalies,
+            the_operation="Backup of the backup information",
+        )
+        if fi_result is None or not fi_result.is_successful:
+            # The error was logged and added to the anomalies.
             return
 
         logging.info(
