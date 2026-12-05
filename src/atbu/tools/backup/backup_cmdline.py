@@ -81,7 +81,7 @@ def get_local_filesystem_backup_with_wizard(
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
-) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
     """Get the storage definition of a local filesystem backup destination,
     creating it if it does not exist.
 
@@ -99,6 +99,8 @@ def get_local_filesystem_backup_with_wizard(
 
     The returned password is the one the user entered when the key was created
     without is_prompt, so the caller can use the key without asking again.
+    Otherwise, it is None. The returned key location is where the key was
+    stored when created without is_prompt, for log_key_export_suggestion.
     Otherwise, it is None.
     """
     if is_prompt and (is_unprotected_key or is_keyring):
@@ -137,7 +139,7 @@ def get_local_filesystem_backup_with_wizard(
                 f"WARNING: Ignoring {', '.join(setup_options)} because '{storage_def_name}' "
                 f"already exists. Setup options only apply when creating a new destination."
             )
-        return storage_atbu_cfg, storage_def_name, storage_def, None
+        return storage_atbu_cfg, storage_def_name, storage_def, None, None
 
     if not default_storage_def_name:
         default_storage_def_name = os.path.split(storage_location_path)[1]
@@ -211,7 +213,7 @@ def get_local_filesystem_backup_with_wizard(
     storage_atbu_cfg.save_config_file()
     print(f"{storage_atbu_cfg.path} has been saved.")
 
-    return storage_atbu_cfg, storage_def_name, storage_def, None
+    return storage_atbu_cfg, storage_def_name, storage_def, None, None
 
 
 def set_backup_history_in_destination(storage_atbu_cfg: AtbuConfig):
@@ -235,13 +237,13 @@ def create_local_filesystem_storage_def(
     is_unprotected_key: bool,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
-) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
     """Create a local filesystem storage definition without asking the user
     questions other than a password for the backup encryption key. The key is
     stored in the destination's configuration, or in the OS keyring if
     is_keyring is True. The backup history is kept in the destination unless
     is_history_in_home is True. The password is returned, or None if
-    is_unprotected_key is True.
+    is_unprotected_key is True. The key location is also returned.
     """
     if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
         raise InvalidCommandLineArgument(
@@ -327,8 +329,32 @@ def create_local_filesystem_storage_def(
             f"protection in {storage_atbu_cfg.path}. Anyone who can read that file "
             f"can decrypt the backup."
         )
+    if is_keyring:
+        key_location = (
+            f"OS keyring: service '{storage_def_name}', "
+            f"username '{CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION}'"
+        )
+    else:
+        key_location = str(storage_atbu_cfg.path.parent)
 
-    return storage_atbu_cfg, storage_def_name, storage_def, password
+    return storage_atbu_cfg, storage_def_name, storage_def, password, key_location
+
+
+def log_key_export_suggestion(storage_location_path: Path, key_location: str):
+    # Logged rather than printed so it stays in order with the backup's output.
+    # The location and command are on their own lines so long paths do not
+    # disturb the text around them.
+    logging.info(f"")
+    logging.info(f"*****************")
+    logging.info(f"*** IMPORTANT ***")
+    logging.info(f"*****************")
+    logging.info(f"You just created a new encrypted backup destination.")
+    logging.info(f"Its encryption key is stored in the following location:")
+    logging.info(f"    {key_location}")
+    logging.info(f"Without the key, the backup cannot be restored. Consider exporting")
+    logging.info(f"a copy of the key to offline storage, such as removable media,")
+    logging.info(f"in case you need it for recovery:")
+    logging.info(f"    {ATBU_PROGRAM_NAME} creds export {storage_location_path} <file>.json")
 
 
 def establish_storage_path_location():
@@ -356,7 +382,7 @@ def handle_new_local_filesystem_storage_def(
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
-) -> tuple[AtbuConfig, str, dict, CredentialByteArray]:
+) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
 
     if not storage_location:
         storage_location = establish_storage_path_location()
@@ -368,6 +394,7 @@ def handle_new_local_filesystem_storage_def(
         storage_def_name,
         storage_def,
         password,
+        key_location,
     ) = get_local_filesystem_backup_with_wizard(
         storage_location_path=storage_location,
         default_storage_def_name=default_storage_def_name,
@@ -377,7 +404,7 @@ def handle_new_local_filesystem_storage_def(
         is_history_in_home=is_history_in_home,
     )
 
-    return atbu_cfg_to_use, storage_def_name, storage_def, password
+    return atbu_cfg_to_use, storage_def_name, storage_def, password, key_location
 
 
 def handle_backup(args):
@@ -435,6 +462,8 @@ def handle_backup(args):
     atbu_cfg_to_use: AtbuConfig = None
     # The password entered when a new local destination is created, if any.
     new_storage_def_password = None
+    # Where the key of a new local destination is stored, if any.
+    new_storage_def_key_location = None
 
     storage_def_name = parse_storage_def_specifier(storage_location=dest_location)
     if storage_def_name:
@@ -464,6 +493,7 @@ def handle_backup(args):
             storage_def_name,
             _,
             new_storage_def_password,
+            new_storage_def_key_location,
         ) = handle_new_local_filesystem_storage_def(
             default_storage_def_name=args.name,
             storage_location=dest_location,
@@ -532,15 +562,22 @@ def handle_backup(args):
                 if is_dryrun:
                     # Never return 0 for pseudo dry run backups.
                     # Return a non-zero success code to be interpreted by caller as needed.
-                    return ATBU_BACKUP_DRYRUN_SUCCESS_EXIT_CODE
+                    exit_code = ATBU_BACKUP_DRYRUN_SUCCESS_EXIT_CODE
                 else:
-                    return 0
+                    exit_code = 0
             else:
                 logging.info(
                     f"{dryrun_str}Some errors were detected. "
                     f"See prior messages and/or logs for details."
                 )
-                return 1
+                exit_code = 1
+            if new_storage_def_key_location is not None and not args.no_hints:
+                # The last output, so it is not missed.
+                log_key_export_suggestion(
+                    storage_location_path=atbu_cfg_to_use.path.parent.parent,
+                    key_location=new_storage_def_key_location,
+                )
+            return exit_code
     except LockError as ex:
         logging.debug(exc_to_string(ex=ex))
         raise BackupAlreadyInUseError(

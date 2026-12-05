@@ -15,6 +15,7 @@ r"""New local backup destination setup tests. These tests do not use the OS
 keyring: the backup encryption key is stored in the destination's configuration.
 """
 
+import logging
 import os
 from pathlib import Path
 import re
@@ -85,7 +86,7 @@ def test_new_dest_key_password_protected_in_dest(tmp_path: Path, monkeypatch):
         credentials, "prompt_for_password_with_yubikey_opt", prompt_password
     )
 
-    _, storage_def_name, _, _ = get_local_filesystem_backup_with_wizard(
+    _, storage_def_name, _, _, _ = get_local_filesystem_backup_with_wizard(
         storage_location_path=dest_dir,
     )
 
@@ -318,6 +319,55 @@ def test_new_dest_keyring_entry_exists_not_overwritten(
     ] == CredentialByteArray(b"a:dGVzdC1rZXk=")
 
 
+@pytest.mark.parametrize("is_keyring", [False, True])
+def test_new_dest_export_suggested_last(
+    tmp_path: Path, monkeypatch, caplog, test_credential_store, is_keyring
+):
+    caplog.set_level(logging.INFO)
+    _run_backup_new_dest(
+        tmp_path, monkeypatch, ["--unprotected-key"] + (["--keyring"] if is_keyring else [])
+    )
+    dest_dir = tmp_path / "test-dest"
+    key_location = (
+        "OS keyring: service 'test-dest', username 'ATBU-backup-enc-key'"
+        if is_keyring
+        else str(dest_dir / ".atbu")
+    )
+    messages = [record.getMessage() for record in caplog.records]
+    # The suggestion follows the backup's final result line.
+    assert messages[-12:] == [
+        "Success, no errors detected.",
+        "",
+        "*****************",
+        "*** IMPORTANT ***",
+        "*****************",
+        "You just created a new encrypted backup destination.",
+        "Its encryption key is stored in the following location:",
+        f"    {key_location}",
+        "Without the key, the backup cannot be restored. Consider exporting",
+        "a copy of the key to offline storage, such as removable media,",
+        "in case you need it for recovery:",
+        f"    atbu creds export {dest_dir} <file>.json",
+    ]
+
+
+def test_new_dest_export_not_suggested_with_no_hints(tmp_path: Path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    _run_backup_new_dest(tmp_path, monkeypatch, ["--unprotected-key", "--no-hints"])
+    assert "creds export" not in caplog.text
+
+
+def test_existing_dest_export_not_suggested(tmp_path: Path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    _run_backup_new_dest(tmp_path, monkeypatch, ["--unprotected-key"])
+    caplog.clear()
+    args = create_argparse().parse_args(
+        ["backup", str(tmp_path / "source"), str(tmp_path / "test-dest"), "--full"]
+    )
+    assert args.func(args) == 0
+    assert "creds export" not in caplog.text
+
+
 def test_backup_restore_unprotected_key(tmp_path: Path):
     # Test data only: random content.
     source_dir = tmp_path / "source"
@@ -477,7 +527,7 @@ def test_existing_dest_name_option_ignored_with_warning(
         is_unprotected_key=True,
     )
     caplog.clear()
-    _, storage_def_name, _, _ = get_local_filesystem_backup_with_wizard(
+    _, storage_def_name, _, _, _ = get_local_filesystem_backup_with_wizard(
         storage_location_path=dest_dir,
         default_storage_def_name="test-other-name",
     )

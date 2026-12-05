@@ -544,6 +544,14 @@ documentation for further details.
 """,
     )
     parser_common.add_argument(
+        "--no-hints",
+        action="store_true",
+        default=False,
+        help="""Do not show optional hints, such as the suggestion to export the encryption key
+after the first backup to a new destination.
+""",
+    )
+    parser_common.add_argument(
         "--profile",
         action="store_true",
         default=False,
