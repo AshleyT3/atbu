@@ -17,6 +17,7 @@ keyring: the backup encryption key is stored in the destination's configuration.
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -426,3 +427,59 @@ def test_existing_dest_setup_options_ignored_with_warning(
         storage_location_path=dest_dir
     )
     assert atbu_cfg.get_backup_info_dirs() == backup_info_dirs
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--unprotected-key"],
+        # With --prompt, ENTER uses the --name value.
+        ["--prompt"],
+    ],
+)
+def test_new_dest_name_option(tmp_path: Path, monkeypatch, test_credential_store, options):
+    _run_backup_new_dest(tmp_path, monkeypatch, ["--name", "Test-Name", *options])
+
+    storage_def_name, _ = _get_encryption_section(tmp_path / "test-dest")
+    assert storage_def_name == "test-name"
+
+
+@pytest.mark.parametrize(
+    "name,expected_error",
+    [
+        ("test-dest", "already exists. Use --name"),
+        ("test*name", "cannot be used as a storage definition name"),
+    ],
+)
+def test_new_dest_name_not_usable(tmp_path: Path, monkeypatch, name, expected_error):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    # Test data only: a storage definition in the home folder (such as a cloud
+    # destination) already uses the name. Another local destination using the
+    # same name is not detected, since its definition is kept in its own folder.
+    atbu_dir = tmp_path / "home" / ".atbu"
+    atbu_dir.mkdir()
+    (atbu_dir / "atbu-stgdef--test-dest.json").write_text("{}")
+    with pytest.raises(InvalidCommandLineArgument, match=re.escape(expected_error)):
+        get_local_filesystem_backup_with_wizard(
+            storage_location_path=tmp_path / "other-dest",
+            default_storage_def_name=name,
+            is_unprotected_key=True,
+        )
+
+
+def test_existing_dest_name_option_ignored_with_warning(
+    tmp_path: Path, monkeypatch, caplog
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_unprotected_key=True,
+    )
+    caplog.clear()
+    _, storage_def_name, _, _ = get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        default_storage_def_name="test-other-name",
+    )
+    assert storage_def_name == "test-dest"
+    assert "Ignoring --name because 'test-dest' already exists." in caplog.text

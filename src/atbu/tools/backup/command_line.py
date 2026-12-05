@@ -855,6 +855,13 @@ the OS keyring instead of the destination's configuration.
 """,
     )
     parser_backup.add_argument(
+        "--name",
+        help="""When creating a new local backup destination, the name of its storage definition
+(letters, numbers, - and _). By default, the name is the destination folder name. With --prompt,
+this is the name used when you press ENTER.
+""",
+    )
+    parser_backup.add_argument(
         "--history-in-home",
         action="store_true",
         default=False,

@@ -124,6 +124,7 @@ def get_local_filesystem_backup_with_wizard(
         setup_options = [
             option_name
             for option_name, is_set in [
+                ("--name", default_storage_def_name is not None),
                 ("--prompt", is_prompt),
                 ("--unprotected-key", is_unprotected_key),
                 ("--keyring", is_keyring),
@@ -166,7 +167,7 @@ def get_local_filesystem_backup_with_wizard(
         f"If you press ENTER without entering anything, '{default_storage_def_name}' will be used."
     )
     while True:
-        storage_def_name = input("Enter a name (letters, numbers, spaces): ")
+        storage_def_name = input("Enter a name (letters, numbers, - and _): ")
         if len(storage_def_name) == 0:
             print(f"Using '{default_storage_def_name}'.")
             storage_def_name = default_storage_def_name
@@ -245,18 +246,17 @@ def create_local_filesystem_storage_def(
     if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
         raise InvalidCommandLineArgument(
             f"A storage definition named '{storage_def_name}' already exists. "
-            f"Use --prompt to choose another name."
+            f"Use --name to choose another name."
         )
     if not is_storage_def_name_ok(storage_def_name=storage_def_name):
         raise InvalidCommandLineArgument(
-            f"The destination folder name '{storage_def_name}' cannot be used as the "
-            f"storage definition name (letters, numbers, spaces). "
-            f"Use --prompt to choose another name."
+            f"The name '{storage_def_name}' cannot be used as a storage definition "
+            f"name (letters, numbers, - and _). Use --name to choose another name."
         )
     if is_keyring:
         # The keyring entry is named after the storage definition. An existing
-        # entry may hold the key of another destination with the same folder
-        # name, so it is never overwritten.
+        # entry may hold the key of another destination with the same name, so
+        # it is never overwritten.
         try:
             CredentialStore().provider.get_cred_bytes(
                 config_name=storage_def_name,
@@ -268,8 +268,8 @@ def create_local_filesystem_storage_def(
         if is_keyring_entry_exists:
             raise InvalidCommandLineArgument(
                 f"The OS keyring already has a backup encryption key for '{storage_def_name}', "
-                f"possibly for another destination with the same folder name. "
-                f"Use --prompt to choose another name."
+                f"possibly for another destination with the same name. "
+                f"Use --name to choose another name."
             )
     key_location = "the OS keyring" if is_keyring else "the destination"
     print(f"Creating backup storage definition '{storage_def_name}'...")
@@ -465,7 +465,7 @@ def handle_backup(args):
             _,
             new_storage_def_password,
         ) = handle_new_local_filesystem_storage_def(
-            default_storage_def_name=None,
+            default_storage_def_name=args.name,
             storage_location=dest_location,
             is_prompt=args.prompt,
             is_unprotected_key=args.unprotected_key,
