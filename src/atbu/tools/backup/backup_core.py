@@ -22,7 +22,9 @@ import os
 from datetime import datetime, timezone
 import re
 import shutil
+import signal
 import tempfile
+import threading
 import time
 import logging
 from pathlib import Path
@@ -313,6 +315,23 @@ class BackupPipelineWorkItem(PipelineWorkItem):
 
 class BackupSyncManager(SyncManager):
     pass
+
+
+def _ignore_ctrl_c():
+    """Make this process ignore Ctrl+C. Used by the worker and manager subprocesses.
+
+    Ctrl+C is sent to every process attached to the console (on Windows), or to the
+    terminal's process group (on Linux/macOS). If the subprocesses were interrupted,
+    the worker pool and shared state would stop working before the main process could
+    finish the files in progress and record what was backed up. The main process alone
+    handles Ctrl+C (see Backup._on_ctrl_c).
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
+def _backup_subprocess_init(*initargs):
+    _ignore_ctrl_c()
+    get_process_pool_exec_init_func()(*initargs)
 
 
 class BackupNameReservations:
@@ -1317,6 +1336,13 @@ def file_operation_future_result(
                         message=msg,
                     )
                 )
+
+            # The work item has exceptions from the BackupFile subprocess or
+            # from the parent's pipeline worker (e.g., a failed earlier stage,
+            # or Ctrl+C). BackupFile should already have failed in those cases,
+            # but regardless of its success status, any exception fails the
+            # file backup here.
+            file_info.is_successful = False
             return file_info
 
         #
@@ -1830,7 +1856,7 @@ class Backup:
 
         self._unchanged_skipped_files: list[BackupFileInformation] = []
         self._mp_manager = BackupSyncManager()
-        self._mp_manager.start()
+        self._mp_manager.start(initializer=_ignore_ctrl_c)
         self._object_name_hash_salt = os.urandom(32)
         self._object_name_reservations = BackupNameReservations(self._mp_manager)
         self.anomalies: list[BackupAnomaly] = []
@@ -1841,7 +1867,7 @@ class Backup:
         self._subprocess_pipeline = MultiprocessingPipeline(
             name="Backup",
             max_simultaneous_work_items=min(os.cpu_count() // 2, 15),
-            process_initfunc=get_process_pool_exec_init_func(),
+            process_initfunc=_backup_subprocess_init,
             process_initargs=get_process_pool_exec_init_args(),
         )
         self._subprocess_pipeline.add_stage(stage=HasherPipelineStage())
@@ -1857,9 +1883,9 @@ class Backup:
             compression_settings=self._compression_settings,
             backup_temp_dir=self._temp_dir,
             upload_chunk_size=self.storage_def.upload_chunk_size,
-            ext_to_abort_count_dict=multiprocessing.Manager().dict(),
-            ext_to_ratio=multiprocessing.Manager().dict(),
-            shared_lock=multiprocessing.Manager().Lock(),  # pylint: disable=no-member
+            ext_to_abort_count_dict=self._mp_manager.dict(),
+            ext_to_ratio=self._mp_manager.dict(),
+            shared_lock=self._mp_manager.Lock(),  # pylint: disable=no-member
             is_dryrun=self.is_dryrun,
         )
         self._subprocess_pipeline.add_stage(
@@ -1873,6 +1899,9 @@ class Backup:
         )
         self._is_used = False
         self._pending_backups = set[Future]()
+        self._is_stop_requested = False
+        self._ctrl_c_count = 0
+        self._prior_ctrl_c_handler = None
 
     def shutdown(self):
         if self._subprocess_pipeline is not None:
@@ -2333,6 +2362,12 @@ class Backup:
                 fs=self._pending_backups,
                 max_allowed_pending=get_max_simultaneous_file_backups(),
             )
+            if self._is_stop_requested:
+                logging.warning(
+                    f"Backup stopped: {len(files_for_backup) - idx} of "
+                    f"{len(files_for_backup)} files were not started."
+                )
+                break
             pending_backup_fut = self._subprocess_pipeline.submit(
                 work_item=BackupPipelineWorkItem(
                     operation_name=BACKUP_OPERATION_NAME_BACKUP,
@@ -2490,15 +2525,44 @@ class Backup:
         self._is_used = True
         try:
             self.backup_start_perfsec = time.perf_counter()
+            is_any_file_scheduled = False
             try:
-                files_for_backup = self._prepare_file_info()
-                if not self.is_dryrun:
-                    self._delete_incomplete_backup_files()
-                self._schedule_files(files_for_backup)
-                self._wait_for_backup_completion()
+                try:
+                    files_for_backup = self._prepare_file_info()
+                except KeyboardInterrupt:
+                    # Nothing has been backed up yet, so there is nothing to record.
+                    self._is_stop_requested = True
+                    files_for_backup = []
+                    logging.warning(
+                        f"Ctrl+C: the backup was stopped before any files were backed up."
+                    )
+                # From here on, Ctrl+C asks the backup to stop rather than raising
+                # KeyboardInterrupt, which could interrupt recording a completed file.
+                self._install_ctrl_c_handler()
+                if not self._is_stop_requested:
+                    if not self.is_dryrun:
+                        self._delete_incomplete_backup_files()
+                    is_any_file_scheduled = len(files_for_backup) > 0
+                    self._schedule_files(files_for_backup)
+                    self._wait_for_backup_completion()
             finally:
                 close_db_api()
-                if self.final_results.all_file_info is not None:
+                # Record file operations that completed but have not been collected
+                # yet, such as when an exception ends the backup early.
+                self._collect_completed_backups()
+                if self._is_stop_requested:
+                    self.anomalies.append(
+                        BackupAnomaly(
+                            kind=ANOMALY_KIND_CANCELLED,
+                            message=(
+                                f"The backup was stopped by the user (Ctrl+C). "
+                                f"Files backed up before stopping are recorded."
+                            ),
+                        )
+                    )
+                if self._is_stop_requested and not is_any_file_scheduled:
+                    logging.info(f"No files were backed up, no backup history saved.")
+                elif self.final_results.all_file_info is not None:
                     self.save_final_revision()
                     self._backup_history_db()
                 else:
@@ -2520,6 +2584,55 @@ class Backup:
             self.backup_end_perfsec = time.perf_counter()
             self._subprocess_pipeline.shutdown()
             self.anomalies.extend(self._subprocess_pipeline.anomalies)
+            self._restore_ctrl_c_handler()
+
+    def _on_ctrl_c(self, signum, frame):  # pylint: disable=unused-argument
+        """Ctrl+C handler used while files are being backed up and recorded. It asks
+        the backup to stop starting new files. Files already in progress finish (at
+        most a few), then everything backed up is recorded.
+
+        A third Ctrl+C stops atbu without waiting, in case something is stuck.
+        """
+        self._ctrl_c_count += 1
+        if self._ctrl_c_count == 1:
+            self._is_stop_requested = True
+            logging.warning(
+                f"Ctrl+C: stopping the backup after the files in progress finish..."
+            )
+        elif self._ctrl_c_count == 2:
+            logging.warning(
+                f"Ctrl+C: still stopping, waiting for the files in progress to finish "
+                f"and the backup history to be saved. Press Ctrl+C again to stop "
+                f"without waiting (files in progress may not be recorded)."
+            )
+        else:
+            logging.warning(f"Ctrl+C: stopping without waiting...")
+            # Further Ctrl+C presses get the usual Python behavior.
+            self._restore_ctrl_c_handler()
+            raise KeyboardInterrupt()
+
+    def _install_ctrl_c_handler(self):
+        # Signal handlers can only be set from the main thread.
+        if threading.current_thread() is not threading.main_thread():
+            return
+        self._prior_ctrl_c_handler = signal.signal(signal.SIGINT, self._on_ctrl_c)
+
+    def _restore_ctrl_c_handler(self):
+        if self._prior_ctrl_c_handler is None:
+            return
+        signal.signal(signal.SIGINT, self._prior_ctrl_c_handler)
+        self._prior_ctrl_c_handler = None
+
+    def _collect_completed_backups(self):
+        self.extend_final_results(
+            file_operation_futures_to_results(
+                fs=self._pending_backups,
+                fi_list=[],
+                anomalies=self.anomalies,
+                the_operation=BACKUP_OPERATION_NAME_BACKUP,
+                is_dryrun=self.is_dryrun,
+            )
+        )
 
     def is_completely_successful(self):
         return len(self.anomalies) == 0
