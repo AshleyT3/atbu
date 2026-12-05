@@ -647,11 +647,18 @@ CREATE TRIGGER IF NOT EXISTS create_backup_file_info_trigger BEFORE INSERT ON ba
                 prev_db_ver_step = schema_setup_step.version
                 continue
 
-            logging.info(f"*** WARNING: Do not interrupt this upgrade! ***")
-            logging.info(
-                f"Running database upgrade from version {prev_db_ver_step} to "
-                f"{schema_setup_step.version}"
-            )
+            if is_first_time_init:
+                # Creating a new database is not an upgrade of the user's data.
+                logging.debug(
+                    f"Running database setup from version {prev_db_ver_step} to "
+                    f"{schema_setup_step.version}"
+                )
+            else:
+                logging.info(f"*** WARNING: Do not interrupt this upgrade! ***")
+                logging.info(
+                    f"Running database upgrade from version {prev_db_ver_step} to "
+                    f"{schema_setup_step.version}"
+                )
 
             try:
                 if isinstance(schema_setup_step.step_work, str):

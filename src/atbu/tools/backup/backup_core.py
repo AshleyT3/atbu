@@ -121,6 +121,7 @@ def _is_verbose_info_logging():
 
 
 MAX_SIMULTANEOUS_FILE_BACKUPS = DEFAULT_MAX_SIMULTANEOUS_FILE_BACKUPS
+BACKUP_PROGRESS_LOG_INTERVAL_SECONDS = 5
 
 
 def get_max_simultaneous_file_backups() -> int:
@@ -897,7 +898,7 @@ class BackupFile(ProcessThreadContextMixin):
             path = self.file_info.path
 
             if self.is_dryrun:
-                logging.info(f"(dry run) BackupFile: Completed {path}")
+                logging.debug(f"(dry run) BackupFile: Completed {path}")
                 self.file_info.is_successful = True
                 return (self.file_info, None)
 
@@ -937,7 +938,7 @@ class BackupFile(ProcessThreadContextMixin):
                     last_percent_reported / 10
                 ):
                     last_percent_reported = percent
-                    logging.info(f"{percent: >3}% completed of {path}")
+                    logging.debug(f"{percent: >3}% completed of {path}")
 
             upload_chunk_size = self.storage_def.upload_chunk_size
 
@@ -1068,23 +1069,23 @@ class BackupFile(ProcessThreadContextMixin):
                 )
             else:
                 logging.debug(f"Dependent worker already completed.")
-            logging.info(f"BackupFile: Completed {path}")
-            logging.info(f"  File size bytes ............ {self.file_info.size_in_bytes}")
-            logging.info(f"  Total bytes written ........ {total_all_bytes}")
-            logging.info(f"  Ciphertext bytes written ... {total_ciphertext_bytes}")
+            logging.debug(f"BackupFile: Completed {path}")
+            logging.debug(f"  File size bytes ............ {self.file_info.size_in_bytes}")
+            logging.debug(f"  Total bytes written ........ {total_all_bytes}")
+            logging.debug(f"  Ciphertext bytes written ... {total_ciphertext_bytes}")
             backing_fi_digest_indicator = ""
             if self.file_info.is_backing_fi_digest:
                 backing_fi_digest_indicator = "(assumed)"
-            logging.info(
+            logging.debug(
                 f"  SHA256 original file ....... "
                 f"{self.file_info.primary_digest} {backing_fi_digest_indicator}"
             )
             if self.storage_def.is_encryption_used:
-                logging.info(
+                logging.debug(
                     f"  SHA256 encrypted file ...... "
                     f"{hasher_ciphertext.get_hexdigests()[DEFAULT_HASH_ALGORITHM]}"
                 )
-            logging.info(f"---")
+            logging.debug(f"---")
             if self.storage_def.is_encryption_used:
                 self.file_info.is_backup_encrypted = True
                 self.file_info.ciphertext_hash_during_backup = (
@@ -1298,9 +1299,26 @@ def file_operation_future_result(
             # The BackupFileInformation has no record of an exception.
             # The second tuple element is None.
             #
-            logging.info(
-                f"{dryrun_str}{the_operation} succeeded: {file_info.path_for_logging}"
-            )
+            if wi.operation_name == BACKUP_OPERATION_NAME_BACKUP:
+                # One line per backed up file at verbosity level 1, with its
+                # digest added at level 2.
+                size_in_bytes = file_info.size_in_bytes
+                if size_in_bytes is None:
+                    size_in_bytes = 0
+                logging.info(
+                    f"{dryrun_str}{file_info.modified_date_stamp_ISO8601_local} "
+                    f"{size_in_bytes:>15,} {file_info.path_for_logging}",
+                    extra={"verbosity": 1},
+                )
+                assumed_str = " (assumed)" if file_info.is_backing_fi_digest else ""
+                logging.info(
+                    f"{dryrun_str}  SHA256 {file_info.primary_digest}{assumed_str}",
+                    extra={"verbosity": 2},
+                )
+            else:
+                logging.info(
+                    f"{dryrun_str}{the_operation} succeeded: {file_info.path_for_logging}"
+                )
             return file_info
 
         if (
@@ -1890,6 +1908,11 @@ class Backup:
         self.anomalies: list[BackupAnomaly] = []
         self.success_count = 0
         self.success_bytes = 0
+        # Periodic progress output, see _log_backup_progress.
+        self._progress_total_files = 0
+        self._progress_scheduled_files = 0
+        self._progress_bytes = 0
+        self._progress_last_log_perfsec = 0
         self.backup_start_perfsec = 0
         self.backup_end_perfsec = 0
         self._subprocess_pipeline = MultiprocessingPipeline(
@@ -2113,7 +2136,7 @@ class Backup:
             # Duplicates found, skip backup of this file.
             # Test log line: Consumed by tests.
             #
-            logging.info(
+            logging.debug(
                 f"Skipping unchanged file (dedup='{self._deduplication_option}'): {file_info.path}"
             )
             logging.debug(f"  Duplicate already backed up: {dup_fi.path}")
@@ -2333,10 +2356,9 @@ class Backup:
                 if not is_changed:
                     # For incremental, skip based on size/modified-based checks.
                     # Test log line: Consumed by tests.
-                    if _is_verbose_info_logging():
-                        logging.info(
-                            f"Skipping unchanged file (date/size check): {file_info.path}"
-                        )
+                    logging.debug(
+                        f"Skipping unchanged file (date/size check): {file_info.path}"
+                    )
                     self._unchanged_skipped_files.append(file_info)
                     file_info.is_unchanged_since_last = True
                     file_info.deduplication_option = existing_fi.deduplication_option
@@ -2358,7 +2380,8 @@ class Backup:
                         f"cur_size={file_info.size_in_bytes} "
                         f"old_size={existing_fi.size_in_bytes} "
                         f"old_backed_up={existing_fi.is_backed_up} "
-                        f"old_failed={existing_fi.is_failed}"
+                        f"old_failed={existing_fi.is_failed}",
+                        extra={"verbosity": 2},
                     )
                     logging.debug(
                         f"POSIX timestamps: {file_info.path} "
@@ -2366,7 +2389,10 @@ class Backup:
                         f"old_posix={file_info.accessed_time_posix}"
                     )
                 else:
-                    logging.info(f"New file for backup: {file_info.path}")
+                    logging.info(
+                        f"New file for backup: {file_info.path}",
+                        extra={"verbosity": 2},
+                    )
 
             files_for_backup.append(file_info)
 
@@ -2378,7 +2404,9 @@ class Backup:
         # Schedule files for backup...
         #
 
-        logging.info(f"Scheduling hashing jobs...")
+        logging.info(f"Backing up {len(files_for_backup)} files...")
+        self._progress_total_files = len(files_for_backup)
+        self._progress_last_log_perfsec = time.perf_counter()
         for idx, file_info in enumerate(files_for_backup):
 
             if idx % 1000 == 0:
@@ -2403,38 +2431,61 @@ class Backup:
                 )
             )
             self._pending_backups.add(pending_backup_fut)
-            self.extend_final_results(
-                file_operation_futures_to_results(
-                    fs=self._pending_backups,
-                    fi_list=[],
-                    anomalies=self.anomalies,
-                    the_operation=BACKUP_OPERATION_NAME_BACKUP,
-                    is_dryrun=self.is_dryrun,
-                )
+            self._progress_scheduled_files += 1
+            results = file_operation_futures_to_results(
+                fs=self._pending_backups,
+                fi_list=[],
+                anomalies=self.anomalies,
+                the_operation=BACKUP_OPERATION_NAME_BACKUP,
+                is_dryrun=self.is_dryrun,
             )
+            self.extend_final_results(results)
+            self._log_backup_progress(results)
+
+    def _log_backup_progress(self, results: list[BackupFileInformation]):
+        """Log the backup's progress, at most once per
+        BACKUP_PROGRESS_LOG_INTERVAL_SECONDS, given the latest results.
+        """
+        for fi in results:
+            if fi.is_successful and fi.size_in_bytes is not None:
+                self._progress_bytes += fi.size_in_bytes
+        now = time.perf_counter()
+        if now - self._progress_last_log_perfsec < BACKUP_PROGRESS_LOG_INTERVAL_SECONDS:
+            return
+        self._progress_last_log_perfsec = now
+        dryrun_str = "(dry run) " if self.is_dryrun else ""
+        completed_files = self._progress_scheduled_files - len(self._pending_backups)
+        logging.info(
+            f"{dryrun_str}Completed {completed_files} of "
+            f"{self._progress_total_files} files "
+            f"({self._progress_bytes / 1000000.0:,.1f} MB backed up)"
+        )
 
     def _wait_for_backup_completion(self):
         logging.info(
             f"Wait for {len(self._pending_backups)} backup file operations to complete..."
         )
         while len(self._pending_backups) > 0:
+            # The timeout allows progress to be logged while waiting.
             done, self._pending_backups = futures.wait(
-                fs=self._pending_backups, return_when=FIRST_COMPLETED
+                fs=self._pending_backups,
+                timeout=BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
+                return_when=FIRST_COMPLETED,
             )
             if _is_very_verbose_debug_logging():
                 logging.debug(
                     f"Backup: observe {len(done)} completed, "
                     f"{len(self._pending_backups)} remaining files."
                 )
-            self.extend_final_results(
-                file_operation_futures_to_results(
-                    fs=done,
-                    fi_list=[],
-                    anomalies=self.anomalies,
-                    the_operation=BACKUP_OPERATION_NAME_BACKUP,
-                    is_dryrun=self.is_dryrun,
-                )
+            results = file_operation_futures_to_results(
+                fs=done,
+                fi_list=[],
+                anomalies=self.anomalies,
+                the_operation=BACKUP_OPERATION_NAME_BACKUP,
+                is_dryrun=self.is_dryrun,
             )
+            self.extend_final_results(results)
+            self._log_backup_progress(results)
             if _is_very_verbose_debug_logging() and len(self._pending_backups) > 0:
                 logging.info(
                     f"Wait for {len(self._pending_backups)} backup file operations to complete..."

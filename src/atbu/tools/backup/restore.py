@@ -204,7 +204,7 @@ class RestoreFile(StorageFileRetriever):
             os.remove(path=self._dest_path_intermediate)
 
     def report_progress(self, percent: int):
-        logging.info(f"{percent: >3}% completed of {self._dest_path_for_logging}")
+        logging.debug(f"{percent: >3}% completed of {self._dest_path_for_logging}")
 
     def process_decrypted_chunk(self, decrypted_chunk: bytes):
         if not self._dest_file:

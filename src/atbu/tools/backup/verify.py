@@ -144,7 +144,7 @@ class VerifyFile(StorageFileRetriever):
             self.local_compare_file = None
 
     def report_progress(self, percent: int):
-        logging.info(f"{percent: >3}% completed of {self.file_info.path_without_root}")
+        logging.debug(f"{percent: >3}% completed of {self.file_info.path_without_root}")
 
     def process_decrypted_chunk(self, decrypted_chunk: bytes):
         if self.is_compressed:
