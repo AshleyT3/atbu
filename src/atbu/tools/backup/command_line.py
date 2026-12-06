@@ -717,7 +717,7 @@ to omit any of those files which are detected to have already been backed up.
 
 The {ATBU_BACKUP_TYPE_INCREMENTAL_HYBRID} approach is only useful if using deduplication options (see --dedup)
 because deduplication is the only way Incremental Plus can veto a file for backup. Therefore,
-the --dedup option must be specified when using hybrid.
+hybrid uses --dedup {ATBU_BACKUP_DEDUPLICATION_TYPE_DIGEST} unless another --dedup option is specified.
 
 An example of where this can be useful is if a large backup source consists of a files mostly
 unchanged since the last backup, but where a notable portion of the backup source has
@@ -734,7 +734,7 @@ would perform its checks on all 20K files, making it an unnecessarily lengthy pr
 
 Example usage:
 
-    {ATBU_PROGRAM_NAME} backup c:\\MySource d:\\MyBackup --{ATBU_BACKUP_TYPE_INCREMENTAL_HYBRID} --dedup digest
+    {ATBU_PROGRAM_NAME} backup c:\\MySource d:\\MyBackup --{ATBU_BACKUP_TYPE_INCREMENTAL_HYBRID}
 
 """,
         action="store_true",
@@ -762,8 +762,9 @@ see '{ATBU_PROGRAM_NAME} help specifiers' for details.
             ATBU_BACKUP_DEDUPLICATION_TYPE_DIGEST_EXT,
         ],
         nargs=1,
-        help=f"""For --incremental-plus backups only, employ deduplication given the designated
-deduplication method:
+        help=f"""For --incremental-plus and --incremental-hybrid backups only, employ deduplication
+given the designated deduplication method. With --incremental-hybrid, the default is
+'{ATBU_BACKUP_DEDUPLICATION_TYPE_DIGEST}':
 
     '{ATBU_BACKUP_DEDUPLICATION_TYPE_DIGEST}':     This option causes the backup to consider a file unchanged if its
                   digest/date/size match that of an already backed up file, regardless

@@ -482,9 +482,8 @@ def handle_backup(args):
         deduplication_option = args.dedup[0]
 
     if backup_type == ATBU_BACKUP_TYPE_INCREMENTAL_HYBRID and deduplication_option is None:
-        raise InvalidCommandLineArgument(
-            f"The --dedup option is required when using --{ATBU_BACKUP_TYPE_INCREMENTAL_HYBRID}."
-        )
+        # Hybrid is only useful with deduplication, so it is the default.
+        deduplication_option = ATBU_BACKUP_DEDUPLICATION_TYPE_DIGEST
 
     source_locations: list[str] = args.source_dirs
     dest_location: str = args.dest_storage_specifier
