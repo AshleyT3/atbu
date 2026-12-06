@@ -838,11 +838,13 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         )
 
         if create_numbered_backup:
-            logging.info(f"Create backup of DB...")
+            logging.info(f"Create backup of DB...", extra={"verbosity": 1})
             db_backup_filename = create_numbered_backup_of_file(
                 path=backup_database_file_path, not_exist_ok=True
             )
-            logging.info(f"DB backup created: {db_backup_filename}")
+            # None when there is no database yet, so nothing to back up.
+            if db_backup_filename is not None:
+                logging.info(f"DB backup created: {db_backup_filename}", extra={"verbosity": 1})
 
         current_file_type = get_file_type(path=backup_database_file_path)
         if current_file_type == DetectedFileType.UNKNOWN:

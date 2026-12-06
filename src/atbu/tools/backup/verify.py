@@ -333,7 +333,7 @@ class Verify:
         logging.info(f"Starting verify from '{self.storage_def.storage_def_name}'...")
         pending_verifications = set()
         try:
-            logging.info(f"Scheduling verification jobs...")
+            logging.info(f"Scheduling verification jobs...", extra={"verbosity": 1})
             for file_info in self.selected_files:
                 if file_info.is_unchanged_since_last:
                     logging.debug(
@@ -374,7 +374,9 @@ class Verify:
             )
             raise
         finally:
-            logging.info(f"Wait for verify file operations to complete...")
+            logging.info(
+                f"Wait for verify file operations to complete...", extra={"verbosity": 1}
+            )
             while len(pending_verifications) > 0:
                 done, pending_verifications = futures.wait(
                     fs=pending_verifications, return_when=FIRST_COMPLETED
@@ -398,7 +400,7 @@ class Verify:
             sbs_list=self.verify_selections
         )
         self._verify_files()
-        logging.info(f"All file verify operations have completed.")
+        logging.info(f"All file verify operations have completed.", extra={"verbosity": 1})
         if len(self.anomalies) == 0:
             logging.info(f"***************")
             logging.info(f"*** SUCCESS ***")

@@ -1429,10 +1429,10 @@ class DbAppApi:
 
             if not is_update_req:
                 if not DbAppApi.has_optimize_occurred:
-                    logging.info(f"Optimizing DB...")
+                    logging.debug(f"Optimizing DB...")
                     db_api.db.optimize()
                     db_api.db.commit()
-                    logging.info(f"DB optimized.")
+                    logging.debug(f"DB optimized.")
                     DbAppApi.has_optimize_occurred = True
             else:
                 db_api.close()
@@ -1451,11 +1451,15 @@ class DbAppApi:
 
             if is_preread_db_files() and not DbAppApi.has_preread_occurred:
                 DbAppApi.has_preread_occurred = True
-                logging.info(f"Reading the database: {db_api.db.connection_string}...")
+                logging.info(
+                    f"Reading the database: {db_api.db.connection_string}...",
+                    extra={"verbosity": 1},
+                )
                 start_read = perf_counter()
                 db_api.preread_db_file()
                 logging.info(
-                    f"Reading the database completed in {perf_counter()-start_read:.3f} seconds."
+                    f"Reading the database completed in {perf_counter()-start_read:.3f} seconds.",
+                    extra={"verbosity": 1},
                 )
             return db_api
         except:

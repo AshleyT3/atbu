@@ -1299,26 +1299,21 @@ def file_operation_future_result(
             # The BackupFileInformation has no record of an exception.
             # The second tuple element is None.
             #
-            if wi.operation_name == BACKUP_OPERATION_NAME_BACKUP:
-                # One line per backed up file at verbosity level 1, with its
-                # digest added at level 2.
-                size_in_bytes = file_info.size_in_bytes
-                if size_in_bytes is None:
-                    size_in_bytes = 0
-                logging.info(
-                    f"{dryrun_str}{file_info.modified_date_stamp_ISO8601_local} "
-                    f"{size_in_bytes:>15,} {file_info.path_for_logging}",
-                    extra={"verbosity": 1},
-                )
-                assumed_str = " (assumed)" if file_info.is_backing_fi_digest else ""
-                logging.info(
-                    f"{dryrun_str}  SHA256 {file_info.primary_digest}{assumed_str}",
-                    extra={"verbosity": 2},
-                )
-            else:
-                logging.info(
-                    f"{dryrun_str}{the_operation} succeeded: {file_info.path_for_logging}"
-                )
+            # One line per file (backed up, restored or verified) at verbosity
+            # level 1, with its digest added at level 2.
+            size_in_bytes = file_info.size_in_bytes
+            if size_in_bytes is None:
+                size_in_bytes = 0
+            logging.info(
+                f"{dryrun_str}{file_info.modified_date_stamp_ISO8601_local} "
+                f"{size_in_bytes:>15,} {file_info.path_for_logging}",
+                extra={"verbosity": 1},
+            )
+            assumed_str = " (assumed)" if file_info.is_backing_fi_digest else ""
+            logging.info(
+                f"{dryrun_str}  SHA256 {file_info.primary_digest}{assumed_str}",
+                extra={"verbosity": 2},
+            )
             return file_info
 
         if (
@@ -3194,14 +3189,14 @@ class StorageFileRetriever(ProcessThreadContextMixin):
         file_path_for_logging: str,
         orig_file_info: BackupFileInformation,
     ):
-        logging.info(f"{log_msg_prefix_str}: Completed for {file_path_for_logging}")
-        logging.info(f"{'  Total bytes ':.<45} {self.total_cleartext_bytes}")
+        logging.debug(f"{log_msg_prefix_str}: Completed for {file_path_for_logging}")
+        logging.debug(f"{'  Total bytes ':.<45} {self.total_cleartext_bytes}")
         if self._cleartext_digest is not None:
-            logging.info(f"{'  SHA256 download ':.<45} {self.cleartext_digest}")
+            logging.debug(f"{'  SHA256 download ':.<45} {self.cleartext_digest}")
         backing_fi_digest_indicator = ""
         if orig_file_info.is_backing_fi_digest:
             backing_fi_digest_indicator = "(assumed)"
-        logging.info(
+        logging.debug(
             f"{'  SHA256 original ':.<45} "
             f"{orig_file_info.primary_digest} "
             f"{backing_fi_digest_indicator}"
@@ -3238,10 +3233,10 @@ class StorageFileRetriever(ProcessThreadContextMixin):
                 f"verify_hash={orig_file_info.cleartext_hash_during_restore}"
             )
         if self._storage_def.is_encryption_used:
-            logging.info(
+            logging.debug(
                 f"{'  SHA256 encrypted download ':.<45} " f"{self.ciphertext_digest}"
             )
-            logging.info(
+            logging.debug(
                 f"{'  SHA256 encrypted original ':.<45} "
                 f"{orig_file_info.ciphertext_hash_during_backup}"
             )

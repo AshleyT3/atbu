@@ -381,7 +381,7 @@ class Restore:
         logging.info(f"Starting restore from '{self.storage_def.storage_def_name}'...")
         pending_restores = set()
         try:
-            logging.info(f"Scheduling restore jobs...")
+            logging.info(f"Scheduling restore jobs...", extra={"verbosity": 1})
             for file_info in self._selected_files:
                 if file_info.is_unchanged_since_last:
                     logging.debug(
@@ -422,7 +422,9 @@ class Restore:
             )
             raise
         finally:
-            logging.info(f"Wait for restore file operations to complete...")
+            logging.info(
+                f"Wait for restore file operations to complete...", extra={"verbosity": 1}
+            )
             while len(pending_restores) > 0:
                 done, pending_restores = futures.wait(
                     fs=pending_restores, return_when=FIRST_COMPLETED
@@ -497,7 +499,7 @@ class Restore:
         if self._auto_path_mapping:
             self._perform_restore_path_auto_mapping()
         self._restore_files()
-        logging.info(f"All restore file operations have completed.")
+        logging.info(f"All restore file operations have completed.", extra={"verbosity": 1})
         if len(self.anomalies) == 0:
             logging.info(f"***************")
             logging.info(f"*** SUCCESS ***")

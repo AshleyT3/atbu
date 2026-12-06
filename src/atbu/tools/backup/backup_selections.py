@@ -293,7 +293,8 @@ def get_specific_backup_selections(
             for specific_backup_sel in specific_backup_selections:
 
                 logging.info(
-                    f"Searching in '{specific_backup_sel.specific_backup_name}' for '{sp.normcase_pattern}'."
+                    f"Searching in '{specific_backup_sel.specific_backup_name}' for '{sp.normcase_pattern}'.",
+                    extra={"verbosity": 1},
                 )
 
                 list_sel_fi = specific_backup_sel.specific_backup_info.get_bfi_matching_fnpat(
