@@ -719,7 +719,10 @@ def handle_creds(args):
         )
     elif args.subcmd == "import":
         storage_atbu_cfg: AtbuConfig
-        if not is_existing_filesystem_storage_path(storage_location=storage_def_name):
+        is_local_destination = is_existing_filesystem_storage_path(
+            storage_location=storage_def_name
+        )
+        if not is_local_destination:
             #
             # Storage definition is not a filesystem storage.
             # It must therefore be a storage-def-specifier or
@@ -772,6 +775,8 @@ def handle_creds(args):
             storage_def_new_name=storage_def_name,
             backup_file_path=backup_file_path,
             prompt_if_exists=args.prompt,
+            is_force=args.force,
+            is_local_destination=is_local_destination,
         )
     elif args.subcmd in [
         CRED_OPERATION_SET_PASSWORD,

@@ -1241,12 +1241,21 @@ will be skipped (i.e., user only prompted once re storage defintiion).
         default=True,
         help=f"""
 If --no-prompt is specified, prompts will be skipped. If you specify
-to import a backed up configuration, if the same configuration is
-already present, it will be overwritten. Ovewriting will wipe out any
-existing keys for that storage definition. If keys are different from
-the imported configuration, you could lose overwritten keys. It is
-recommended you backup configurations before overwriting them by using
-'{ATBU_PROGRAM_NAME} creds export ...' first.
+to import a backed up configuration, and it would overwrite an existing
+storage definition or keyring entry, you are asked first, or with
+--no-prompt, the import fails unless --force is specified. Overwriting
+will wipe out any existing keys for that storage definition. If keys are
+different from the imported configuration, you could lose overwritten
+keys. It is recommended you backup configurations before overwriting them
+by using '{ATBU_PROGRAM_NAME} creds export ...' first.
+""",
+    )
+    cred_import_cred_parser.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="""When importing a backed up configuration, overwrite an existing storage
+definition or keyring entry without asking.
 """,
     )
 
@@ -1337,12 +1346,21 @@ what you had before recovery.
         default=True,
         help=f"""
 If --no-prompt is specified, prompts will be skipped. If you specify
-to import a backed up configuration, if the same configuration is
-already present, it will be overwritten. Ovewriting will wipe out any
-existing keys for that storage definition. If keys are different from
-the imported configuration, you could lose overwritten keys. It is
-recommended you backup configurations before overwriting them by using
-'{ATBU_PROGRAM_NAME} creds export ...' first.
+to import a backed up configuration, and it would overwrite an existing
+storage definition or keyring entry, you are asked first, or with
+--no-prompt, the import fails unless --force is specified. Overwriting
+will wipe out any existing keys for that storage definition. If keys are
+different from the imported configuration, you could lose overwritten
+keys. It is recommended you backup configurations before overwriting them
+by using '{ATBU_PROGRAM_NAME} creds export ...' first.
+""",
+    )
+    parser_recover.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="""When importing a backed up configuration, overwrite an existing storage
+definition or keyring entry without asking.
 """,
     )
     parser_recover.set_defaults(func=handle_recover)

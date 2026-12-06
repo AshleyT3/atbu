@@ -50,6 +50,7 @@ from .exception import *
 from .credentials import CredentialByteArray
 from .storage_def_credentials import (
     StorageDefCredentialSet,
+    get_keyring_credential_names,
     restore_keyring_secrets,
 )
 
@@ -1385,6 +1386,23 @@ configuration, you can choose to have one created for you.
             unique_storage_def_name=unique_storage_def_name,
         )
 
+    @staticmethod
+    def _is_any_secret_in_keyring(storage_def_dict: dict) -> bool:
+        for cred_def in CREDENTIAL_DEFINITIONS.values():
+            section = storage_def_dict
+            section_path_parts = cred_def.section_path.split("-")
+            for section_part in section_path_parts[:-1]:
+                section = section.get(section_part)
+                if not isinstance(section, dict):
+                    break
+            if (
+                isinstance(section, dict)
+                and section.get(section_path_parts[-1])
+                == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+            ):
+                return True
+        return False
+
     def save_storage_def_with_cleartext_secrets(
         self, storage_def_name: Union[str, list], backup_file_path: str
     ):
@@ -1433,7 +1451,19 @@ configuration, you can choose to have one created for you.
         storage_def_new_name: str,
         backup_file_path: str,
         prompt_if_exists: bool = True,
+        is_force: bool = False,
+        is_local_destination: bool = False,
     ) -> bool:
+        """Import a storage definition and its secrets from a file created by
+        'creds export'. Secrets are imported to the keyring, except for a local
+        destination (is_local_destination), whose secrets are imported to where
+        it keeps them now, by default its own configuration.
+
+        If the import would overwrite an existing storage definition or keyring
+        entry, the user is asked first if prompt_if_exists is True, otherwise
+        the import fails. If is_force is True, they are overwritten without
+        asking.
+        """
         print(f"Loading backup file {backup_file_path}...")
         atbu_stg_cfg = AtbuConfig.create_from_file(path=backup_file_path)
         atbu_stg_cfg.validate_name_version()
@@ -1453,35 +1483,77 @@ configuration, you can choose to have one created for you.
                 f"Expected storage_def to have new name "
                 f"'{storage_def_new_name}' but observed '{storage_def_name}'."
             )
-        if storage_def_new_name in self.get_storage_defs_section():
-            if prompt_if_exists:
-                print(
-                    f"""
+        existing_storage_def_dict = self.get_storage_defs_section().get(
+            storage_def_new_name
+        )
+        is_keyring = True
+        if is_local_destination:
+            # A local destination's secrets stay where it keeps them now, by
+            # default in its own configuration.
+            is_keyring = existing_storage_def_dict is not None and (
+                AtbuConfig._is_any_secret_in_keyring(existing_storage_def_dict)
+            )
+        to_be_overwritten = []
+        if existing_storage_def_dict is not None:
+            to_be_overwritten.append(
+                f"Storage definition '{storage_def_new_name}' in {self.path}"
+            )
+        if is_keyring:
+            for credential_name in get_keyring_credential_names(storage_def_new_name):
+                to_be_overwritten.append(
+                    f"OS keyring: service '{storage_def_new_name}', "
+                    f"username '{credential_name}'"
+                )
+        if len(to_be_overwritten) > 0 and not is_force:
+            if not prompt_if_exists:
+                raise StorageDefinitionAlreadyExists(
+                    f"The import would overwrite: {'; '.join(to_be_overwritten)}. "
+                    f"Use --force to overwrite."
+                )
+            print(
+                f"""
 *** WARNING *** WARNING *** WARNING *** WARNING *** WARNING *** WARNING
-The storage definition '{storage_def_new_name}' exists. You are about to
-replace it with '{storage_def_old_name}'. If this is an encrypted backup
-where the private key is not backed up, you will lose access to all data
-in this backup if you delete this configuration.
-            """
-                )
-                a = prompt_YN(
-                    prompt_msg=f"You are about to overwrite a backup storage definition.",
-                    prompt_question=(
-                        f"Are you certain you want to overwrite '{storage_def_new_name}' "
-                    ),
-                    default_enter_ans="n",
-                )
-                if a != "y":
-                    print("The storage definition will not be overwritten.")
-                    return None
+Importing '{storage_def_old_name}' as '{storage_def_new_name}' will overwrite the
+following. If any of them holds a backup encryption key which is not backed up,
+you will lose access to all data in that backup:"""
+            )
+            for item in to_be_overwritten:
+                print(f"    {item}")
+            print()
+            a = prompt_YN(
+                prompt_msg=f"You are about to overwrite the above.",
+                prompt_question=f"Are you certain you want to overwrite them? ",
+                default_enter_ans="n",
+            )
+            if a != "y":
+                print("Nothing was imported or overwritten.")
+                return None
+        elif len(to_be_overwritten) > 0:
+            logging.warning(f"Overwriting the following (--force):")
+            for item in to_be_overwritten:
+                logging.warning(f"    {item}")
         logging.info(
             f"Restoring {storage_def_old_name} as {storage_def_new_name} from {backup_file_path}"
         )
-        logging.info(f"Restoring secrets from backup file to keyring.")
-        restore_keyring_secrets(
-            storage_def_name=storage_def_name,
-            storage_def=storage_def_dict,
-        )
+        if is_keyring:
+            logging.info(f"Restoring secrets from backup file to keyring.")
+            restore_keyring_secrets(
+                storage_def_name=storage_def_name,
+                storage_def=storage_def_dict,
+            )
+        else:
+            # The exported secrets are in the form kept in a configuration
+            # (password-protected if they were when exported).
+            logging.info(f"Restoring secrets from backup file to {self.path}.")
+            cred_set = StorageDefCredentialSet(
+                storage_def_name=storage_def_name,
+                storage_def_dict=copy.deepcopy(storage_def_dict),
+            )
+            cred_set.populate()
+            is_unprotected_secret_in_config = any(
+                not sdc.desc_cred.credential.is_password_protected
+                for sdc in cred_set.storage_def_creds
+            )
         # Merge 'general' and 'storage-definitions' sections from import to dest config.
         deep_union_dicts(
             dest=self.get_storage_defs_section(),
@@ -1493,6 +1565,12 @@ in this backup if you delete this configuration.
         logging.info(f"Saving configuration {str(self._path)}...")
         self.save_config_file()
         logging.info(f"Configuration updated... restore complete")
+        if not is_keyring and is_unprotected_secret_in_config:
+            logging.warning(
+                f"WARNING: The backup encryption key is stored without password "
+                f"protection in {self.path}. Anyone who can read that file can "
+                f"decrypt the backup."
+            )
         return storage_def_name
 
     @staticmethod

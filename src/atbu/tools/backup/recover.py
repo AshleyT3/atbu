@@ -257,6 +257,8 @@ def handle_recover(args):
                 storage_def_new_name=None,
                 backup_file_path=storage_def_config_filename,
                 prompt_if_exists=args.prompt,
+                is_force=args.force,
+                is_local_destination=True,
             )
             if storage_def_name is None:
                 raise BackupInformationRecoveryFailed(
@@ -293,6 +295,7 @@ def handle_recover(args):
                 storage_def_new_name=storage_def_name,
                 backup_file_path=storage_def_config_filename,
                 prompt_if_exists=args.prompt,
+                is_force=args.force,
             )
             if storage_def_name is None:
                 raise BackupInformationRecoveryFailed(
