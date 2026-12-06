@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from atbu.common.exception import InvalidStateError
+import atbu.tools.backup.backup_selections as backup_selections
 from atbu.tools.backup.backup_selections import get_local_file_information
 
 
@@ -67,3 +69,24 @@ def test_relative_selection_finds_files(
     assert sorted([fi.discovery_path for fi in rel_file_info_list]) == sorted(
         [fi.discovery_path for fi in abs_file_info_list]
     )
+
+
+def test_discovered_path_outside_source_reports_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    _create_source_files(tmp_path / "source")
+    outside_file = str(tmp_path / "outside" / "test-file-3.txt")
+    # The search returns a path outside the source directory, which must
+    # raise a clear error naming the path.
+    monkeypatch.setattr(
+        backup_selections,
+        "iwalk_fnmatch",
+        lambda root_no_wildcards, fnmatch_pat: iter([outside_file]),
+    )
+
+    with pytest.raises(InvalidStateError) as exc_info:
+        get_local_file_information(
+            src_dirs_wc=[str(tmp_path / "source")], exclude_patterns=[]
+        )
+    assert f"file_path={outside_file}" in str(exc_info.value)

@@ -607,7 +607,7 @@ def get_local_file_information(
                 raise InvalidStateError(
                     f"Expected file to have path starting with discovery source: "
                     f"source_dir_wc={disc.source_dir_wc} "
-                    f"file_info.path={p.path}"
+                    f"file_path={p}"
                 )
             # Create the result list with file info indicating discovery source dir.
             discovery_path = disc.source_dir
