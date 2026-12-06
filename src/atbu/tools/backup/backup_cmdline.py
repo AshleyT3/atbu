@@ -174,10 +174,13 @@ def get_local_filesystem_backup_with_wizard(
             print(f"Using '{default_storage_def_name}'.")
             storage_def_name = default_storage_def_name
         storage_def_name = storage_def_name.lower()
+        # A key, if created, is stored in the OS keyring, so an existing entry
+        # with the name is checked now rather than overwritten later.
         name_problem = get_new_storage_def_name_problem(
             storage_location_path=storage_location_path,
             storage_def_name=storage_def_name,
             is_history_in_home=is_history_in_home,
+            is_keyring=True,
         )
         if name_problem is not None:
             print(f"{name_problem} Try another name.")

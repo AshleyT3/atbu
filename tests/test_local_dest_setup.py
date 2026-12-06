@@ -579,7 +579,9 @@ def test_new_dest_home_history_unused_not_refused(tmp_path: Path, monkeypatch):
     assert storage_def_name == "test-dest"
 
 
-def test_new_dest_prompt_history_exists_asks_again(tmp_path: Path, monkeypatch, capsys):
+def test_new_dest_prompt_history_exists_asks_again(
+    tmp_path: Path, monkeypatch, capsys, test_credential_store
+):
     _isolate_home(monkeypatch, tmp_path / "home")
     _write_test_history_file(tmp_path / "home" / ".atbu" / "atbu-backup-info")
     # ENTER (the default name, whose history exists), then another name. Any
@@ -597,6 +599,37 @@ def test_new_dest_prompt_history_exists_asks_again(tmp_path: Path, monkeypatch, 
     )
     assert storage_def_name == "test-other-name"
     assert "Backup history for 'test-dest' already exists" in capsys.readouterr().out
+
+
+def test_new_dest_prompt_keyring_entry_exists_asks_again(
+    tmp_path: Path, monkeypatch, capsys, test_credential_store
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    # Test data only: stands in for another destination's key.
+    test_credential_store[("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)] = (
+        CredentialByteArray(b"a:dGVzdC1rZXk=")
+    )
+    # ENTER (the default name, whose keyring entry exists), then another name,
+    # then ENTER to each encryption question (key in the keyring, no password).
+    # Running out of answers raises StopIteration rather than looping forever.
+    answers = iter(["", "test-other-name", "", "", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    _, storage_def_name, _, _, _ = get_local_filesystem_backup_with_wizard(
+        storage_location_path=tmp_path / "test-dest",
+        is_prompt=True,
+    )
+    assert storage_def_name == "test-other-name"
+    assert "The OS keyring already has a backup encryption key for 'test-dest'" in (
+        capsys.readouterr().out
+    )
+    # The existing entry is unchanged, and the new key has its own entry.
+    assert test_credential_store[
+        ("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)
+    ] == CredentialByteArray(b"a:dGVzdC1rZXk=")
+    assert (
+        "test-other-name", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION
+    ) in test_credential_store
 
 
 def test_backup_recreated_dest_with_home_history_refused(tmp_path: Path):
