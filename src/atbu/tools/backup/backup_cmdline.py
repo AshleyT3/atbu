@@ -42,7 +42,7 @@ from .creds_cmdline import (
     setup_backup_encryption_wizard,
 )
 from .backup_selections import get_local_file_information
-from .backup_constants import DatabaseFileType
+from .backup_constants import BACKUP_INFO_EXTENSION, DatabaseFileType
 from .backup_core import Backup, StorageDefinition
 
 
@@ -174,11 +174,13 @@ def get_local_filesystem_backup_with_wizard(
             print(f"Using '{default_storage_def_name}'.")
             storage_def_name = default_storage_def_name
         storage_def_name = storage_def_name.lower()
-        if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
-            print(f"That name already exists, try another name.")
-            continue
-        if not is_storage_def_name_ok(storage_def_name=storage_def_name):
-            print(f"Invalid character(s).")
+        name_problem = get_new_storage_def_name_problem(
+            storage_location_path=storage_location_path,
+            storage_def_name=storage_def_name,
+            is_history_in_home=is_history_in_home,
+        )
+        if name_problem is not None:
+            print(f"{name_problem} Try another name.")
             continue
         print(f"Using the name '{storage_def_name}'...")
         break
@@ -216,6 +218,64 @@ def get_local_filesystem_backup_with_wizard(
     return storage_atbu_cfg, storage_def_name, storage_def, None, None
 
 
+def get_new_storage_def_name_problem(
+    storage_location_path: Path,
+    storage_def_name: str,
+    is_history_in_home: bool,
+    is_keyring: bool = False,
+) -> str:
+    """Return why storage_def_name cannot be used for a new local destination
+    at storage_location_path, or None if it can be used. The name cannot be
+    used if anything keyed by it already exists (a storage definition, a
+    backup history file, or, if is_keyring is True, a keyring entry), so a new
+    destination never takes on the state of another destination.
+    """
+    if not is_storage_def_name_ok(storage_def_name=storage_def_name):
+        return (
+            f"The name '{storage_def_name}' cannot be used as a storage definition "
+            f"name (letters, numbers, - and _)."
+        )
+    if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
+        return f"A storage definition named '{storage_def_name}' already exists."
+    history_file_name = f"{storage_def_name}{BACKUP_INFO_EXTENSION}"
+    history_paths = [
+        storage_location_path
+        / ATBU_DEFAULT_CONFIG_DIR_NAME
+        / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
+        / history_file_name
+    ]
+    if is_history_in_home:
+        # Not get_default_backup_info_dir(), which creates the directory.
+        history_paths.append(
+            AtbuConfig.get_user_default_config_dir()
+            / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
+            / history_file_name
+        )
+    for history_path in history_paths:
+        if history_path.exists():
+            return (
+                f"Backup history for '{storage_def_name}' already exists, possibly "
+                f"from another destination with the same name: {history_path}"
+            )
+    if is_keyring:
+        # The keyring entry is named after the storage definition. An existing
+        # entry may hold the key of another destination with the same name, so
+        # it is never overwritten.
+        try:
+            CredentialStore().provider.get_cred_bytes(
+                config_name=storage_def_name,
+                credential_name=CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+            )
+            return (
+                f"The OS keyring already has a backup encryption key for "
+                f"'{storage_def_name}', possibly for another destination with the "
+                f"same name."
+            )
+        except CredentialNotFoundError:
+            pass
+    return None
+
+
 def set_backup_history_in_destination(storage_atbu_cfg: AtbuConfig):
     """Keep the backup history (backup information) only in the destination's
     configuration directory (i.e., "{CONFIG_DIR}/atbu-backup-info") rather than
@@ -245,34 +305,14 @@ def create_local_filesystem_storage_def(
     is_history_in_home is True. The password is returned, or None if
     is_unprotected_key is True. The key location is also returned.
     """
-    if AtbuConfig.is_user_storage_def_exists(storage_def_name=storage_def_name):
-        raise InvalidCommandLineArgument(
-            f"A storage definition named '{storage_def_name}' already exists. "
-            f"Use --name to choose another name."
-        )
-    if not is_storage_def_name_ok(storage_def_name=storage_def_name):
-        raise InvalidCommandLineArgument(
-            f"The name '{storage_def_name}' cannot be used as a storage definition "
-            f"name (letters, numbers, - and _). Use --name to choose another name."
-        )
-    if is_keyring:
-        # The keyring entry is named after the storage definition. An existing
-        # entry may hold the key of another destination with the same name, so
-        # it is never overwritten.
-        try:
-            CredentialStore().provider.get_cred_bytes(
-                config_name=storage_def_name,
-                credential_name=CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
-            )
-            is_keyring_entry_exists = True
-        except CredentialNotFoundError:
-            is_keyring_entry_exists = False
-        if is_keyring_entry_exists:
-            raise InvalidCommandLineArgument(
-                f"The OS keyring already has a backup encryption key for '{storage_def_name}', "
-                f"possibly for another destination with the same name. "
-                f"Use --name to choose another name."
-            )
+    name_problem = get_new_storage_def_name_problem(
+        storage_location_path=storage_location_path,
+        storage_def_name=storage_def_name,
+        is_history_in_home=is_history_in_home,
+        is_keyring=is_keyring,
+    )
+    if name_problem is not None:
+        raise InvalidCommandLineArgument(f"{name_problem} Use --name to choose another name.")
     key_location = "the OS keyring" if is_keyring else "the destination"
     print(f"Creating backup storage definition '{storage_def_name}'...")
     storage_def_name, storage_def = storage_atbu_cfg.create_filesystem_storage_def(

@@ -517,6 +517,135 @@ def test_new_dest_name_not_usable(tmp_path: Path, monkeypatch, name, expected_er
         )
 
 
+def _write_test_history_file(history_dir: Path) -> Path:
+    # Test data only: stands in for another destination's backup history.
+    history_dir.mkdir(parents=True)
+    history_path = history_dir / "test-dest.atbuinf"
+    history_path.write_bytes(b"test history data")
+    return history_path
+
+
+@pytest.mark.parametrize(
+    "is_history_in_home,history_in",
+    [
+        (True, "home"),
+        (True, "dest"),
+        (False, "dest"),
+    ],
+)
+def test_new_dest_history_exists_refused(
+    tmp_path: Path, monkeypatch, is_history_in_home, history_in
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    history_dir = {
+        "home": tmp_path / "home" / ".atbu" / "atbu-backup-info",
+        "dest": dest_dir / ".atbu" / "atbu-backup-info",
+    }[history_in]
+    history_path = _write_test_history_file(history_dir)
+
+    with pytest.raises(
+        InvalidCommandLineArgument,
+        match=re.escape(
+            f"Backup history for 'test-dest' already exists, possibly from another "
+            f"destination with the same name: {history_path} "
+            f"Use --name to choose another name."
+        ),
+    ):
+        get_local_filesystem_backup_with_wizard(
+            storage_location_path=dest_dir,
+            is_unprotected_key=True,
+            is_history_in_home=is_history_in_home,
+        )
+
+    # No storage definition was created, and the history is untouched.
+    _, _, storage_def = backup_cmdline.get_local_filesystem_backup_info(
+        storage_location_path=dest_dir
+    )
+    assert storage_def is None
+    assert history_path.read_bytes() == b"test history data"
+
+
+def test_new_dest_home_history_unused_not_refused(tmp_path: Path, monkeypatch):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    _write_test_history_file(tmp_path / "home" / ".atbu" / "atbu-backup-info")
+
+    # The history is kept only in the destination, so the home history file
+    # with the same name is not used and does not block the name.
+    _, storage_def_name, _, _, _ = get_local_filesystem_backup_with_wizard(
+        storage_location_path=tmp_path / "test-dest",
+        is_unprotected_key=True,
+    )
+    assert storage_def_name == "test-dest"
+
+
+def test_new_dest_prompt_history_exists_asks_again(tmp_path: Path, monkeypatch, capsys):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    _write_test_history_file(tmp_path / "home" / ".atbu" / "atbu-backup-info")
+    # ENTER (the default name, whose history exists), then another name. Any
+    # further question raises StopIteration rather than looping forever.
+    answers = iter(["", "test-other-name"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    monkeypatch.setattr(
+        backup_cmdline, "setup_backup_encryption_wizard", lambda **kwargs: None
+    )
+
+    _, storage_def_name, _, _, _ = get_local_filesystem_backup_with_wizard(
+        storage_location_path=tmp_path / "test-dest",
+        is_prompt=True,
+        is_history_in_home=True,
+    )
+    assert storage_def_name == "test-other-name"
+    assert "Backup history for 'test-dest' already exists" in capsys.readouterr().out
+
+
+def test_backup_recreated_dest_with_home_history_refused(tmp_path: Path):
+    # Test data only: random content.
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for i in range(3):
+        (source_dir / f"test-file-{i}.bin").write_bytes(os.urandom(16 * 1024))
+    dest_dir = tmp_path / "test-dest"
+    home_dir = tmp_path / "home"
+    home_dir.mkdir()
+    env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
+    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    assert atbu_path is not None
+    home_history = home_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+
+    def run_atbu(args):
+        return subprocess.run(
+            [atbu_path, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+            check=False,
+        )
+
+    proc = run_atbu([
+        "backup", str(source_dir), str(dest_dir), "--full",
+        "--unprotected-key", "--history-in-home",
+    ])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    home_history_before = home_history.read_bytes()
+
+    # The destination is deleted and a new one is created with the same name.
+    # Its backup must not use the old destination's history in the home folder,
+    # where the source files would be seen as unchanged and not backed up.
+    shutil.rmtree(dest_dir)
+    proc = run_atbu([
+        "backup", str(source_dir), str(dest_dir), "--incremental-plus",
+        "--unprotected-key", "--history-in-home",
+    ])
+    output = proc.stdout + proc.stderr
+    assert proc.returncode != 0, output
+    assert "Backup history for 'test-dest' already exists" in output
+    assert "Starting backup" not in output
+    assert home_history.read_bytes() == home_history_before
+
+
 def test_existing_dest_name_option_ignored_with_warning(
     tmp_path: Path, monkeypatch, caplog
 ):
