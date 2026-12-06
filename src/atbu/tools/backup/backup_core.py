@@ -2482,7 +2482,7 @@ class Backup:
             self.extend_final_results(results)
             self._log_backup_progress(results)
             if _is_very_verbose_debug_logging() and len(self._pending_backups) > 0:
-                logging.info(
+                logging.debug(
                     f"Wait for {len(self._pending_backups)} backup file operations to complete..."
                 )
 

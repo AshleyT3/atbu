@@ -513,7 +513,16 @@ def create_argparse():
         help="The location of log file path. If not specified, do not log to file.",
     )
     parser_common.add_argument(
-        "--loglevel", help="level for logging (DEBUG, INFO, WARNING, ERROR, CRITICAL)."
+        "--loglevel",
+        help="""level for logging (DEBUG, INFO, WARNING, ERROR, CRITICAL). With --logfile,
+this is the log file's level, and the console level stays INFO unless --console-loglevel
+is specified.
+""",
+    )
+    parser_common.add_argument(
+        "--console-loglevel",
+        help="""level for console logging (DEBUG, INFO, WARNING, ERROR, CRITICAL).
+""",
     )
     parser_common.add_argument(
         "--log-console-detail",
@@ -1905,6 +1914,19 @@ def process_profile_arguments(args) -> EasyProfile:
     return easy_profiler
 
 
+def get_console_loglevel(logfile, loglevel, console_loglevel):
+    """Return the console logging level. When logging to a file, --loglevel
+    is the log file's level, and the console stays at INFO unless
+    --console-loglevel is specified. Without a log file, --loglevel is the
+    console's level.
+    """
+    if console_loglevel is not None:
+        return console_loglevel
+    if logfile is not None and loglevel is not None:
+        return "INFO"
+    return loglevel
+
+
 def main(argv=None):
     multiprocessing.set_start_method("spawn")
     global_init()
@@ -1973,6 +1995,12 @@ def main(argv=None):
     ):
         logfile = args.database + ".log"
 
+    console_loglevel = get_console_loglevel(
+        logfile=logfile,
+        loglevel=loglevel,
+        console_loglevel=getattr(args, "console_loglevel", None),
+    )
+
     log_console_detail = False
     if hasattr(args, "log_console_detail") and args.log_console_detail:
         log_console_detail = args.log_console_detail
@@ -2000,6 +2028,7 @@ def main(argv=None):
                 loglevel=loglevel,
                 verbosity_level=verbosity_level,
                 log_console_detail=log_console_detail,
+                console_loglevel=console_loglevel,
             )
             debug_argv = argv if argv is not None else sys.argv
             logging.debug(f"argv={'None' if debug_argv is None else ' '.join([*debug_argv])}")

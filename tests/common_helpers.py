@@ -711,7 +711,10 @@ def run_atbu(
     stdin=None,
     timeout=120,
     log_base_name: str = None,
+    console_loglevel: str = "DEBUG",
 ):
+    # Tests parse DEBUG lines from the console output, which needs
+    # --console-loglevel DEBUG since --loglevel DEBUG is for the log file.
     if platform.system() == "Windows":
         atbu_path = shutil.which("atbu.exe")
     else:
@@ -728,6 +731,11 @@ def run_atbu(
         "DEBUG",
         "--logfile",
         str(log_file),
+        *(
+            ["--console-loglevel", console_loglevel]
+            if console_loglevel is not None
+            else []
+        ),
         "-v",
         timeout=timeout,
         stdin=stdin,
