@@ -30,6 +30,8 @@ import re
 import shutil
 from typing import Union
 
+import keyring
+
 # pylint: disable=unused-import,wrong-import-position
 from pytest import (
     Pytester,
@@ -55,6 +57,10 @@ from atbu.tools.backup.storage_interface.base import (
 )
 
 from atbu.tools.backup.config import AtbuConfig
+from atbu.tools.backup.constants import (
+    CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+    CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
+)
 from atbu.tools.backup.storage_def_credentials import StorageDefCredentialSet
 from atbu.tools.backup.backup_constants import DatabaseFileType
 from atbu.tools.backup.backup_dao import BackupInformationDatabase, DetectedFileType
@@ -2170,3 +2176,20 @@ def validate_backup_dryrun(
                 di1=source_dir_info_orig, di2=restore_dir_info
             )
     pass
+
+
+def delete_test_keyring_entries(storage_def_name: str):
+    """Delete the OS keyring entries of a test storage definition. Tests that
+    reuse a storage definition name call this before and after each test, since
+    setup refuses a name whose keyring entry already exists.
+    """
+    for username in [
+        CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+        CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
+    ]:
+        try:
+            keyring.delete_password(
+                service_name=storage_def_name.lower(), username=username
+            )
+        except keyring.errors.PasswordDeleteError:
+            pass

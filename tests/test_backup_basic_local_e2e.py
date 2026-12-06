@@ -50,12 +50,22 @@ from .common_helpers import (
     validate_backup_restore_history,
     validate_cred_export_import,
     run_atbu,
+    delete_test_keyring_entries,
     directories_match_entirely_by_path,
 )
 
 LOGGER = logging.getLogger(__name__)
 
 ATBU_TEST_BACKUP_NAME = "AtbuTestBackup-5b497bb3-c9ef-48a9-af7b-2327fc17fb65"
+
+
+@pytest.fixture(autouse=True)
+def fixture_delete_test_keyring_entries():
+    # Each test creates a new destination with the same name, whose setup
+    # refuses the name if an earlier test left its keyring entry behind.
+    delete_test_keyring_entries(storage_def_name=ATBU_TEST_BACKUP_NAME)
+    yield
+    delete_test_keyring_entries(storage_def_name=ATBU_TEST_BACKUP_NAME)
 
 # import pdb; pdb.set_trace()
 # import pdb; pdb.set_trace()

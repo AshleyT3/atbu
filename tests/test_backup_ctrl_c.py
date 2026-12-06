@@ -108,7 +108,8 @@ def test_backup_ctrl_c_records_backed_up_files(tmp_path: Path):
     env = dict(os.environ)
     env["USERPROFILE"] = str(home_dir)
     env["HOME"] = str(home_dir)
-    stdin_text = f"test-dest{os.linesep}n{os.linesep}"
+    # A name no other test uses, since setup refuses a name with a keyring entry.
+    stdin_text = f"test-dest-ctrl-c{os.linesep}n{os.linesep}"
 
     proc = subprocess.run(
         [
@@ -149,7 +150,7 @@ def test_backup_ctrl_c_records_backed_up_files(tmp_path: Path):
 
     # Every backup file written to the destination is recorded in both the
     # primary (home) and secondary (destination) backup history databases.
-    primary_db = home_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
-    secondary_db = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+    primary_db = home_dir / ".atbu" / "atbu-backup-info" / "test-dest-ctrl-c.atbuinf"
+    secondary_db = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest-ctrl-c.atbuinf"
     assert _get_recorded_object_names(primary_db) == backup_objects
     assert _get_recorded_object_names(secondary_db) == backup_objects
