@@ -62,6 +62,7 @@ from .backup_core import (
     run_operation_stage,
 )
 from .backup_selections import (
+    SelectionPattern,
     SpecificBackupSelection,
     ensure_glob_pattern_for_dir,
     get_all_specific_backup_file_info,
@@ -633,10 +634,22 @@ def handle_restore(args):
     allow_overwrite = args.overwrite
     auto_path_mapping = args.auto_mapping
 
+    # The backup and files specifiers are optional, so a missing restore
+    # location would otherwise take the last specifier as the location.
+    if SelectionPattern.is_valid_selection_pattern(arg_to_test=dest_root_location):
+        raise InvalidCommandLineArgument(
+            f"The restore location '{dest_root_location}' looks like a specifier. "
+            f"The last argument must be the directory to restore to."
+        )
+
     sbs_list_list: list[list[SpecificBackupSelection]] = None
     is_overall_success: bool = False
     try:
-        sbs_list_list = user_specifiers_to_selections(specifiers=source_specifiers)
+        # Without a backup or files specifier, backup:last and files:* are used.
+        sbs_list_list = user_specifiers_to_selections(
+            specifiers=source_specifiers,
+            use_default_selections=True,
+        )
         for sbs_list in sbs_list_list:
             sbs_fi_count = 0
             for sbs in sbs_list:

@@ -904,7 +904,14 @@ Examples:
 
     {ATBU_PROGRAM_NAME} restore storage:my_cloud_backup backup:last files:* c:\\MyRestoreDirectory
         From the last backup to storage:my_cloud_backup, restore all files to c:\\MyRestoreDirectory
-        In this case, storage:my_cloud_backup is a cloud backup.    
+        In this case, storage:my_cloud_backup is a cloud backup.
+
+    {ATBU_PROGRAM_NAME} restore d:\\MySourceBackup c:\\MyRestoreDirectory
+        The same as the first example. Without a backup specifier, backup:last is used.
+        Without a files specifier, files:* is used.
+
+    {ATBU_PROGRAM_NAME} restore d:\\MySourceBackup files:*.txt c:\\MyRestoreDirectory
+        From the last backup to d:\\MySourceBackup, restore the .txt files.
 """,
     )
     parser_restore.add_argument(
@@ -913,7 +920,8 @@ Examples:
         type=str,
         nargs="+",
         help=f"""The source selections to restore from. To learn more about specifying storage definitions,
-backups, and files, see '{ATBU_PROGRAM_NAME} help specifiers' for details.
+backups, and files, see '{ATBU_PROGRAM_NAME} help specifiers' for details. If no backup specifier
+is given, backup:last is used. If no files specifier is given, files:* is used.
 """,
     )
     parser_restore.add_argument(

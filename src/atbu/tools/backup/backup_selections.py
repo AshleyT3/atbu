@@ -361,14 +361,39 @@ def get_all_specific_backup_file_info(
     )
 
 
+def apply_default_selection_patterns(sel_info_list: list[StorageSelectionInfo]):
+    """For each storage definition, use backup:last if no backup specifier was
+    given, and files:* if no files specifier was given.
+    """
+    for sel_info in sel_info_list:
+        scopes = [sp.scope for sp in sel_info.selection_patterns]
+        if SELECTION_SCOPE_BACKUP not in scopes:
+            # Inserted first, so it comes before any files specifier.
+            sel_info.selection_patterns.insert(
+                0,
+                SelectionPattern(
+                    raw_command_line_specifier=f"{SELECTION_SCOPE_BACKUP}:{SELECTION_BACKUP_LAST}"
+                ),
+            )
+        if SELECTION_SCOPE_FILE not in scopes:
+            sel_info.selection_patterns.append(
+                SelectionPattern(raw_command_line_specifier=f"{SELECTION_SCOPE_FILE}:*")
+            )
+
+
 def user_specifiers_to_selections(
-    specifiers: list[str], no_selections_ok: bool = False
+    specifiers: list[str],
+    no_selections_ok: bool = False,
+    use_default_selections: bool = False,
 ) -> list[list[SpecificBackupSelection]]:
 
     # Get selection information from all specifiers.
     sel_info_list = parse_storage_def_specifiers_patterns(
         raw_arguments=specifiers, resolve_storage_def_secrets=True
     )
+
+    if use_default_selections:
+        apply_default_selection_patterns(sel_info_list=sel_info_list)
 
     # Validate selection information.
     if not no_selections_ok:
