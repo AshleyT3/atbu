@@ -1491,7 +1491,7 @@ class GzipFileWrapper(gzip.GzipFile):
         self.compressed_bytes += len(data)
         if _is_very_verbose_debug_logging():
             logging.debug(
-                f"GzipFileWrapper: writing {len(data)} of data to compression: path={self.filename}"
+                f"GzipFileWrapper: writing {len(data)} of data to compression: path={self.name}"
             )
         return super().write(data)
 
