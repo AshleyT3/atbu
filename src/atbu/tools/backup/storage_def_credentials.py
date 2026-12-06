@@ -322,6 +322,25 @@ class StorageDefCredentialSet:
         )
 
 
+def get_keyring_credential_names(storage_def_name: str) -> list[str]:
+    """Return the names of the credentials the credential store (i.e., OS
+    keyring) has for storage_def_name, if any. These can belong to another
+    storage definition or destination with the same name, such as a local
+    destination whose configuration is on its drive.
+    """
+    credential_names = []
+    for cred_def in CREDENTIAL_DEFINITIONS.values():
+        try:
+            CredentialStore().provider.get_cred_bytes(
+                config_name=storage_def_name,
+                credential_name=cred_def.store_credential_name,
+            )
+            credential_names.append(cred_def.store_credential_name)
+        except CredentialNotFoundError:
+            pass
+    return credential_names
+
+
 def prompt_user_password_file_does_not_exist(default_filename: str):
     is_exist = default_filename is not None and os.path.isfile(default_filename)
     print(f"Specify a path to an existing password .json file.")

@@ -32,7 +32,10 @@ from .config import (
     is_storage_def_name_ok,
     parse_storage_def_specifier,
 )
-from .storage_def_credentials import StorageDefCredentialSet
+from .storage_def_credentials import (
+    StorageDefCredentialSet,
+    get_keyring_credential_names,
+)
 from .credentials import (
     Credential,
     CredentialAesKey,
@@ -340,6 +343,16 @@ def handle_create_storage_definition(
         raise InvalidStorageDefinitionName(
             f"The name '{storage_def_name}' is invalid. Allowed characters: "
             f"lowercase alphanumeric, underscore, hyphen/dash."
+        )
+
+    # The new credentials are saved in the keyring, named after the storage
+    # definition. Existing entries are never overwritten.
+    keyring_credential_names = get_keyring_credential_names(storage_def_name)
+    if keyring_credential_names:
+        raise StorageDefinitionAlreadyExists(
+            f"The OS keyring already has credentials for '{storage_def_name}' "
+            f"(username {', '.join(keyring_credential_names)}), possibly for "
+            f"another destination with the same name. Choose a different name."
         )
 
     atbu_cfg = AtbuConfig.create_cloud_storage_def_config(

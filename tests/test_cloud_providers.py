@@ -283,15 +283,7 @@ def delete_storage_definition_json(
     assert kr_pwd_after_del is None
 
 
-@pytest.fixture(autouse=True)
-def cleanup_keyring(pytester: Pytester):
-    yield
-
-    try:
-        delete_all_containers()
-    except Exception:
-        pass
-
+def _delete_test_keyring_entries():
     try:
         keyring.delete_password(
             service_name=TEST_BACKUP_NAME,
@@ -307,6 +299,21 @@ def cleanup_keyring(pytester: Pytester):
         )
     except Exception:
         pass
+
+
+@pytest.fixture(autouse=True)
+def cleanup_keyring(pytester: Pytester):
+    # Entries left by an interrupted run would make creating the storage
+    # definition fail, since existing keyring entries are not overwritten.
+    _delete_test_keyring_entries()
+    yield
+
+    try:
+        delete_all_containers()
+    except Exception:
+        pass
+
+    _delete_test_keyring_entries()
 
 
 backup_restore_parameters = [
