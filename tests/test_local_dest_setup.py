@@ -26,6 +26,7 @@ import pytest
 
 import atbu.tools.backup.backup_cmdline as backup_cmdline
 import atbu.tools.backup.credentials as credentials
+import atbu.tools.backup.creds_cmdline as creds_cmdline
 from atbu.tools.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
 from atbu.tools.backup.command_line import create_argparse
 from atbu.tools.backup.config import AtbuConfig
@@ -695,3 +696,123 @@ def test_existing_dest_name_option_ignored_with_warning(
     )
     assert storage_def_name == "test-dest"
     assert "Ignoring --name because 'test-dest' already exists." in caplog.text
+
+
+def _set_backup_password(
+    monkeypatch, dest_dir: Path, old_password: str, new_password: str
+):
+    """Run 'atbu creds set-password <dest> backup', unlocking the key with
+    old_password. If new_password is None, choose automatic use of the key
+    (no password).
+    """
+    answers = iter(["a" if new_password is None else "p"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        if prompt.startswith("Enter the password for"):
+            return CredentialByteArray(old_password.encode("utf-8"))
+        return CredentialByteArray(new_password.encode("utf-8"))
+
+    monkeypatch.setattr(credentials, "prompt_for_password_with_yubikey_opt", prompt_password)
+    monkeypatch.setattr(creds_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password)
+    args = create_argparse().parse_args(
+        ["creds", "set-password", str(dest_dir), "backup"]
+    )
+    args.func(args)
+
+
+def _get_saved_backup_info_dirs(dest_dir: Path) -> list[str]:
+    atbu_cfg = AtbuConfig(path=dest_dir / ".atbu" / "atbu-config.json")
+    atbu_cfg.load_config_file(create_if_not_exist=False)
+    return [str(bid) for bid in atbu_cfg.get_config_backup_info_dirs()]
+
+
+def test_load_dest_config_keeps_backup_info_dirs(tmp_path: Path, monkeypatch):
+    # Loading a destination's configuration must not change its backup
+    # history directories, which are saved if the configuration is saved.
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_unprotected_key=True,
+    )
+    for _ in range(2):
+        atbu_cfg, _, _ = AtbuConfig.access_filesystem_storage_config(
+            storage_location_path=dest_dir,
+            resolve_storage_def_secrets=False,
+            create_if_not_exist=False,
+        )
+        assert [str(bid) for bid in atbu_cfg.get_config_backup_info_dirs()] == [
+            str(Path("{CONFIG_DIR}/atbu-backup-info"))
+        ]
+
+
+def _use_password(monkeypatch, password: str):
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        return CredentialByteArray(password.encode("utf-8"))
+
+    monkeypatch.setattr(backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password)
+    monkeypatch.setattr(credentials, "prompt_for_password_with_yubikey_opt", prompt_password)
+
+
+@pytest.mark.parametrize("new_password", ["test-new-password", None])
+def test_set_password_key_in_dest_config(
+    tmp_path: Path, monkeypatch, caplog, test_credential_store, new_password
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    _use_password(monkeypatch, TEST_PASSWORD)
+    get_local_filesystem_backup_with_wizard(storage_location_path=dest_dir)
+    key_before = bytes(_resolve_encryption_key(dest_dir))
+    backup_info_dirs_before = _get_saved_backup_info_dirs(dest_dir)
+    assert len(backup_info_dirs_before) == 1
+
+    _set_backup_password(
+        monkeypatch, dest_dir, old_password=TEST_PASSWORD, new_password=new_password
+    )
+
+    # The key stays in the destination's configuration, unchanged, and nothing
+    # is written to the keyring.
+    assert len(test_credential_store) == 0
+    # The rest of the saved configuration is unchanged.
+    assert _get_saved_backup_info_dirs(dest_dir) == backup_info_dirs_before
+    _, enc_section = _get_encryption_section(dest_dir)
+    assert enc_section[CONFIG_VALUE_NAME_ENCRYPTION_KEY] != CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+    if new_password is None:
+        # No password is needed.
+        _use_password(monkeypatch, "test-wrong-password")
+        assert bytes(_resolve_encryption_key(dest_dir)) == key_before
+        assert "WARNING: The backup encryption key is stored without password" in caplog.text
+    else:
+        _use_password(monkeypatch, new_password)
+        assert bytes(_resolve_encryption_key(dest_dir)) == key_before
+        _use_password(monkeypatch, TEST_PASSWORD)
+        with pytest.raises(PasswordAuthenticationFailure):
+            _resolve_encryption_key(dest_dir)
+
+
+def test_set_password_key_in_keyring(tmp_path: Path, monkeypatch, test_credential_store):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    _use_password(monkeypatch, TEST_PASSWORD)
+    get_local_filesystem_backup_with_wizard(storage_location_path=dest_dir, is_keyring=True)
+    key_before = bytes(_resolve_encryption_key(dest_dir))
+    keyring_entry_before = bytes(
+        test_credential_store[("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)]
+    )
+
+    _set_backup_password(
+        monkeypatch, dest_dir, old_password=TEST_PASSWORD, new_password="test-new-password"
+    )
+
+    # The key stays in the keyring, protected by the new password.
+    _, enc_section = _get_encryption_section(dest_dir)
+    assert enc_section[CONFIG_VALUE_NAME_ENCRYPTION_KEY] == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+    assert list(test_credential_store.keys()) == [
+        ("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)
+    ]
+    assert bytes(
+        test_credential_store[("test-dest", CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)]
+    ) != keyring_entry_before
+    _use_password(monkeypatch, "test-new-password")
+    assert bytes(_resolve_encryption_key(dest_dir)) == key_before

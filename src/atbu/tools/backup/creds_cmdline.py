@@ -809,6 +809,22 @@ def handle_creds(args):
         )
 
         cred_set.populate()
+        # Credentials are saved back where they are: in the keyring, or in the
+        # storage definition's configuration (e.g., a local destination's own
+        # configuration). Saving to the keyring a credential which is in the
+        # configuration would leave the configuration unchanged, and could
+        # overwrite another storage definition's keyring entry of the same name.
+        is_in_keyring_list = [
+            sdc.affected_section[sdc.affected_section_key]
+            == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+            for sdc in cred_set.storage_def_creds
+        ]
+        if any(is_in_keyring_list) and not all(is_in_keyring_list):
+            raise InvalidStateError(
+                f"The credentials of '{storage_def_name}' are not all in the same "
+                f"place (keyring or configuration)."
+            )
+        is_keyring = all(is_in_keyring_list)
         cred_set.unprotect()
 
         password_type = args.password_type
@@ -856,7 +872,22 @@ def handle_creds(args):
 
         print(f"Storing credentials...")
         cred_set.protect()
-        cred_set.save()
-        print(f"Credentials stored.")
+        if is_keyring:
+            cred_set.save()
+            print(f"Credentials stored.")
+        else:
+            cred_set.save_to_config()
+            print(f"Saving {storage_atbu_cfg.path}")
+            storage_atbu_cfg.save_config_file()
+            print(f"{storage_atbu_cfg.path} has been saved.")
+            if (
+                password_type == CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP
+                and cba_password is None
+            ):
+                logging.warning(
+                    f"WARNING: The backup encryption key is stored without password "
+                    f"protection in {storage_atbu_cfg.path}. Anyone who can read that "
+                    f"file can decrypt the backup."
+                )
     else:
         raise InvalidCommandLineArgument("Unknown command.")

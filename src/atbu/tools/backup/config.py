@@ -834,7 +834,9 @@ configuration, you can choose to have one created for you.
         for bid in bid_list:
             bid_drive, bid_path_wo_drive = pathlib_splitdrive(bid)
             if fs_sd_root_wo_drive not in bid_path_wo_drive.parents:
+                # Not in the storage location, keep as is.
                 remapped_bid_list.append(bid)
+                continue
             if fs_sd_drive != bid_drive and not AtbuConfig._has_replacement_root(bid_path_wo_drive):
                 bid = fs_sd_drive / bid_path_wo_drive
             remapped_bid_list.append(bid)
