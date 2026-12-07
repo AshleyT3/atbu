@@ -26,7 +26,6 @@ import tempfile
 
 from atbu.common.util_helpers import clear_file
 from atbu.mp_pipeline.mp_global import (
-    get_process_pool_exec_init_func,
     get_process_pool_exec_init_args,
 )
 from atbu.mp_pipeline.mp_pipeline import (
@@ -48,6 +47,8 @@ from .backup_core import (
     FileOperationProgress,
     DEFAULT_MAX_SIMULTANEOUS_FILE_BACKUPS,
     BackupAnomaly,
+    CtrlCStopRequest,
+    _backup_subprocess_init,
     log_anomalies_report,
     StorageDefinition,
     BackupFileInformation,
@@ -276,9 +277,11 @@ class Verify:
                     fn_worker=run_operation_stage,
                 )
             ],
-            process_initfunc=get_process_pool_exec_init_func(),
+            # The subprocesses ignore Ctrl+C, see self._ctrl_c.
+            process_initfunc=_backup_subprocess_init,
             process_initargs=get_process_pool_exec_init_args(),
         )
+        self._ctrl_c = CtrlCStopRequest(operation_name="verify")
         self.anomalies: list[BackupAnomaly] = []
         self.success_count = 0
         self._is_used = False
@@ -338,9 +341,10 @@ class Verify:
             total_files=len(self.selected_files),
             done_description="verified",
         )
+        not_started_count = 0
         try:
             logging.info(f"Scheduling verification jobs...", extra={"verbosity": 1})
-            for file_info in self.selected_files:
+            for idx, file_info in enumerate(self.selected_files):
                 if file_info.is_unchanged_since_last:
                     logging.debug(
                         f"unchanged: path={file_info.path} "
@@ -366,6 +370,9 @@ class Verify:
                     max_allowed_pending=Verify.MAX_SIMULTANEOUS_FILES,
                 )
                 progress.log()
+                if self._ctrl_c.is_stop_requested:
+                    not_started_count = len(self.selected_files) - idx
+                    break
                 future = self._subprocess_pipeline.submit(
                     work_item=BackupPipelineWorkItem(
                         operation_name=BACKUP_OPERATION_NAME_VERIFY,
@@ -405,13 +412,20 @@ class Verify:
                 self.success_count += num_completed - len(new_anomalies)
                 self.anomalies.extend(new_anomalies)
                 self.anomalies.extend(self._subprocess_pipeline.anomalies)
+            if not_started_count > 0:
+                self.anomalies.append(
+                    self._ctrl_c.get_stopped_anomaly(not_started_count=not_started_count)
+                )
             self._subprocess_pipeline.shutdown()
 
     def verify_files(self):
         self.selected_files = get_all_specific_backup_file_info(
             sbs_list=self.verify_selections
         )
-        self._verify_files()
+        # Ctrl+C stops starting new files rather than raising KeyboardInterrupt, which
+        # would report the files in progress as failed.
+        with self._ctrl_c:
+            self._verify_files()
         logging.info(f"All file verify operations have completed.", extra={"verbosity": 1})
         if len(self.anomalies) == 0:
             logging.info(f"***************")

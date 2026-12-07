@@ -28,7 +28,6 @@ import tempfile
 from typing import Iterator
 
 from atbu.mp_pipeline.mp_global import (
-    get_process_pool_exec_init_func,
     get_process_pool_exec_init_args,
 )
 from atbu.mp_pipeline.mp_pipeline import (
@@ -54,6 +53,8 @@ from .backup_core import (
     BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
     FileOperationProgress,
     BackupAnomaly,
+    CtrlCStopRequest,
+    _backup_subprocess_init,
     log_anomalies_report,
     StorageDefinition,
     BackupFileInformation,
@@ -325,9 +326,11 @@ class Restore:
                     fn_worker=run_operation_stage,
                 )
             ],
-            process_initfunc=get_process_pool_exec_init_func(),
+            # The subprocesses ignore Ctrl+C, see self._ctrl_c.
+            process_initfunc=_backup_subprocess_init,
             process_initargs=get_process_pool_exec_init_args(),
         )
+        self._ctrl_c = CtrlCStopRequest(operation_name="restore")
         self.anomalies: list[BackupAnomaly] = []
         self.success_count = 0
         self._is_used = False
@@ -386,9 +389,10 @@ class Restore:
             total_files=len(self._selected_files),
             done_description="restored",
         )
+        not_started_count = 0
         try:
             logging.info(f"Scheduling restore jobs...", extra={"verbosity": 1})
-            for file_info in self._selected_files:
+            for idx, file_info in enumerate(self._selected_files):
                 if file_info.is_unchanged_since_last:
                     logging.debug(
                         f"unchanged: path={file_info.path} "
@@ -414,6 +418,9 @@ class Restore:
                     max_allowed_pending=Restore.MAX_SIMULTANEOUS_FILES,
                 )
                 progress.log()
+                if self._ctrl_c.is_stop_requested:
+                    not_started_count = len(self._selected_files) - idx
+                    break
                 future = self._subprocess_pipeline.submit(
                     work_item=BackupPipelineWorkItem(
                         operation_name=BACKUP_OPERATION_NAME_RESTORE,
@@ -453,6 +460,10 @@ class Restore:
                 self.success_count += num_completed - len(new_anomalies)
                 self.anomalies.extend(new_anomalies)
                 self.anomalies.extend(self._subprocess_pipeline.anomalies)
+            if not_started_count > 0:
+                self.anomalies.append(
+                    self._ctrl_c.get_stopped_anomaly(not_started_count=not_started_count)
+                )
             self._subprocess_pipeline.shutdown()
 
     def _get_unique_discovery_paths(self):
@@ -510,7 +521,10 @@ class Restore:
     def restore_files(self):
         if self._auto_path_mapping:
             self._perform_restore_path_auto_mapping()
-        self._restore_files()
+        # Ctrl+C stops starting new files rather than interrupting files in progress,
+        # which would leave them partially restored.
+        with self._ctrl_c:
+            self._restore_files()
         logging.info(f"All restore file operations have completed.", extra={"verbosity": 1})
         if len(self.anomalies) == 0:
             logging.info(f"***************")

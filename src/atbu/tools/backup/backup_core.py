@@ -1202,6 +1202,70 @@ class BackupAnomaly(Anomaly):
     file_info: BackupFileInformation = None
 
 
+class CtrlCStopRequest:
+    """Ctrl+C handling while files are restored or verified, used with the
+    subprocesses ignoring Ctrl+C (see _backup_subprocess_init). The first Ctrl+C
+    asks to stop starting new files (see is_stop_requested). Files already in
+    progress finish (at most a few), so none is left incomplete.
+
+    A third Ctrl+C stops atbu without waiting, in case something is stuck.
+
+    Args:
+        operation_name (str): The operation, used in messages, i.e., "restore".
+    """
+
+    def __init__(self, operation_name: str):
+        self.operation_name = operation_name
+        self.is_stop_requested = False
+        self._ctrl_c_count = 0
+        self._prior_ctrl_c_handler = None
+
+    def __enter__(self):
+        # Signal handlers can only be set from the main thread.
+        if threading.current_thread() is threading.main_thread():
+            self._prior_ctrl_c_handler = signal.signal(signal.SIGINT, self._on_ctrl_c)
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self._restore_ctrl_c_handler()
+        return False
+
+    def _on_ctrl_c(self, signum, frame):  # pylint: disable=unused-argument
+        self._ctrl_c_count += 1
+        if self._ctrl_c_count == 1:
+            self.is_stop_requested = True
+            logging.warning(
+                f"Ctrl+C: stopping the {self.operation_name} after the files in "
+                f"progress finish..."
+            )
+        elif self._ctrl_c_count == 2:
+            logging.warning(
+                f"Ctrl+C: still stopping, waiting for the files in progress to finish. "
+                f"Press Ctrl+C again to stop without waiting (files in progress may be "
+                f"left incomplete)."
+            )
+        else:
+            logging.warning(f"Ctrl+C: stopping without waiting...")
+            # Further Ctrl+C presses get the usual Python behavior.
+            self._restore_ctrl_c_handler()
+            raise KeyboardInterrupt()
+
+    def _restore_ctrl_c_handler(self):
+        if self._prior_ctrl_c_handler is None:
+            return
+        signal.signal(signal.SIGINT, self._prior_ctrl_c_handler)
+        self._prior_ctrl_c_handler = None
+
+    def get_stopped_anomaly(self, not_started_count: int) -> BackupAnomaly:
+        return BackupAnomaly(
+            kind=ANOMALY_KIND_CANCELLED,
+            message=(
+                f"The {self.operation_name} was stopped by the user (Ctrl+C). "
+                f"{not_started_count} files were not started."
+            ),
+        )
+
+
 def get_anomalies_report(anomalies: list[BackupAnomaly]) -> list[str]:
     unknown_path = "<unknown or N/A>"
     report_lines = []
