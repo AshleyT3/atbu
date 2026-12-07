@@ -102,7 +102,12 @@ listed above. If you are uncertain, you may want to backup those files before pr
 
     sp: MultiprocessingPipeline = None
     try:
-        with tempfile.TemporaryDirectory(prefix="atbu_rectmp_") as temp_dir:
+        # The temp directory is on the same drive as backup_info_dir, so that
+        # each restored file can be moved into place (see RestoreFile).
+        backup_info_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix="atbu_rectmp_", dir=backup_info_dir
+        ) as temp_dir:
             logging.info(f"Restoring backup information...")
             interface = sd.create_storage_interface()
             c = interface.get_container(container_name=sd.container_name)

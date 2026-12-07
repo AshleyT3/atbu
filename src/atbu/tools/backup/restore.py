@@ -23,6 +23,7 @@ import os
 import logging
 from pathlib import Path
 import re
+import secrets
 import shutil
 import tempfile
 from typing import Iterator
@@ -85,17 +86,20 @@ class RestoreFile(StorageFileRetriever):
         temp_dir: str,
     ):
         super().__init__(file_info=file_info, storage_def=storage_def)
+        # A file is restored to temp files in temp_dir, and moved to its final
+        # path only after it passes all checks (see download_completed). A failed
+        # restore leaves nothing at the final path, and leaves a file already there
+        # untouched. temp_dir must be on the same drive as the final path.
         self._temp_dir = temp_dir
         self._dest_root_location = Path(dest_root_location)
         self._allow_overwrite = allow_overwrite
-        self._dest_path_intermediate = (
-            self._dest_root_location / self.file_info.restore_path
-        )
-        self._dest_path_final = self._dest_path_intermediate
-        self._dest_path_for_logging = str(self._dest_path_intermediate)
-        self._dest_path_existed: bool = (
-            None  # For sanity check against allow_overwrite.
-        )
+        self._dest_path_final = self._dest_root_location / self.file_info.restore_path
+        self._dest_path_for_logging = str(self._dest_path_final)
+        # Temp file receiving the downloaded data.
+        self._dest_path_intermediate: Path = None
+        # Temp file with the restored file: the intermediate file, or for a
+        # compressed file, the decompressed file.
+        self._dest_path_restored: Path = None
         self._dest_file = None
 
     def get_download_iterator(self) -> tuple[Iterator[bytes], tuple[Exception]]:
@@ -118,94 +122,63 @@ class RestoreFile(StorageFileRetriever):
     def prepare_destination(self):
 
         if self.file_info.is_decrypt_operation:
-            self._dest_path_intermediate = (
+            self._dest_path_final = (
                 self._dest_root_location / self.preamble_path_without_root
             )
-            self._dest_path_final = self._dest_path_intermediate
-            self._dest_path_for_logging = str(self._dest_path_intermediate)
+            self._dest_path_for_logging = str(self._dest_path_final)
+
+        # Checked before downloading, and again before the restored file is moved
+        # to its final path.
+        self._raise_if_final_path_exists_not_allowed()
 
         if self.is_compressed:
-            #
-            # Decomrpession case: decompress to temp file.
-            #
-            dest_file_fd, self._dest_path_intermediate = tempfile.mkstemp(
-                prefix="atbu_z_", dir=self._temp_dir, text=False
+            # Decompressed to another temp file when the download completes.
+            self._dest_path_intermediate, self._dest_file = self._create_temp_file(
+                prefix="atbu_z_", mode="x+b"
             )
-            self._dest_path_intermediate = Path(self._dest_path_intermediate)
-            self._dest_file = io.FileIO(file=dest_file_fd, mode="w+b", closefd=True)
-            # The _dest_path never existed prevously in this case,
-            # all cleanup on failure is welcome.
-            self._dest_path_existed = False
             # Disable default cleartext hashing because completion code will
             # perform a cleartext hashing on the final decompressed file.
             self.disable_cleartext_hashing()
             return
 
-        #
-        # This path is the non-decompression case:
-        #   _dest_path == _dest_path_final.
-        #
+        self._dest_path_intermediate, self._dest_file = self._create_temp_file(
+            prefix="atbu_r_", mode="xb"
+        )
 
-        #
-        # Sample the existence of the destination path before any
-        # file operation are performed. For a case where the code
-        # further below raises an exception due to an existing file
-        # and overwrite not allowed, we do not want any cleanup code
-        # touching what would be some file that existed prior to
-        # any of our efforts.
-        #
-        if self._dest_path_existed is None:
-            # Sampled once, this is the existence state before restore efforts.
-            self._dest_path_existed = self._dest_path_intermediate.exists()
+    def _create_temp_file(self, prefix: str, mode: str) -> tuple[Path, io.IOBase]:
+        # Not tempfile.mkstemp: on Linux/macOS its files can be read only by
+        # their owner, and a restored file is moved to its final path as is.
+        while True:
+            path = Path(self._temp_dir) / f"{prefix}{secrets.token_hex(8)}"
+            try:
+                return path, open(path, mode)  # pylint: disable=consider-using-with
+            except FileExistsError:
+                continue
 
-        #
-        # Do not allow restore if destination path already exists and
-        # overwrite is not allowed.
-        #
-        if self._dest_path_intermediate.exists() and not self._allow_overwrite:
-            # In case it's unclear, regarding retries:
-            # The 'attempt_failed_cleanup' method cleans up self._dest_path
-            # on failure, so the following should pass, even on a retry attempt,
-            # assuming there was no file there prior to this restore.
+    def _raise_if_final_path_exists_not_allowed(self):
+        if self._dest_path_final.exists() and not self._allow_overwrite:
             raise RestoreFilePathAlreadyExistsError(
                 f"The restore file destination path already exists and "
-                f"allow_overwrite={self._allow_overwrite}: {str(self._dest_path_intermediate)}"
+                f"allow_overwrite={self._allow_overwrite}: {str(self._dest_path_final)}"
             )
-        self._dest_path_intermediate.parent.mkdir(parents=True, exist_ok=True)
-        self._dest_file = open(str(self._dest_path_intermediate), "wb")
 
-    def attempt_failed_cleanup(self):
-        """Called after failed attempt. State at this point
-        is either allow_overwrite==True or the dest file did
-        exist to begin with. Either way, cleanup for next
-        retry attempt.
-        """
+    def _remove_temp_files(self):
         if self._dest_file:
             self._dest_file.close()
             self._dest_file = None
-        if self._dest_path_existed is None:
-            # Must be set by prepare.
-            raise InvalidStateError(
-                f"The self.dest_path_existed flag " f"should not be None at this point."
-            )
+        for path in [self._dest_path_intermediate, self._dest_path_restored]:
+            if path is None:
+                continue
+            try:
+                os.remove(path=path)
+            except FileNotFoundError:
+                pass
+        self._dest_path_intermediate = None
+        self._dest_path_restored = None
 
-        # Only allow cleanup of _dest_path if overwrite was
-        # allowed with an existing file, or if no existing
-        # file was present regardless of whether or not
-        # overwrite was allowed (because in this latter
-        # case no file existed beforehand).
-        if self._dest_path_intermediate.exists() and (
-            self._allow_overwrite or not self._dest_path_existed
-        ):
-            logging.info(
-                f"Deleting file as part of retry prep: "
-                f"allow_overwrite={self._allow_overwrite} "
-                f"dest_path_existed={self._dest_path_existed} "
-                f"path={self._dest_path_for_logging}"
-            )
-            # Delete file after a failed attempt only if either overwrite
-            # is allowed or the file was not there to begin with.
-            os.remove(path=self._dest_path_intermediate)
+    def attempt_failed_cleanup(self):
+        """Called after failed attempt. The retry restores to a new temp file."""
+        self._remove_temp_files()
 
     def report_progress(self, percent: int):
         logging.debug(f"{percent: >3}% completed of {self._dest_path_for_logging}")
@@ -218,33 +191,25 @@ class RestoreFile(StorageFileRetriever):
         self._dest_file.write(decrypted_chunk)
 
     def download_completed(self):
+        if self._dest_file is None:
+            raise InvalidStateError(
+                f"RestoreFile: No data was restored: {self._dest_path_for_logging}"
+            )
 
-        if self._dest_path_intermediate == self._dest_path_final:
-            if self._dest_file:
-                self._dest_file.close()
-                self._dest_file = None
+        if not self.is_compressed:
+            self._dest_file.close()
+            self._dest_file = None
+            self._dest_path_restored = self._dest_path_intermediate
+            self._dest_path_intermediate = None
         else:
-            if self._dest_path_final.exists() and not self._allow_overwrite:
-                # Given earlier checks, this point should never be reached.
-                raise RestoreFilePathAlreadyExistsError(
-                    f"The restore final file destination path already exists "
-                    f"and allow_overwrite={self._allow_overwrite}: "
-                    f"{str(self._dest_path_final)}"
-                )
-
-            if not self.is_compressed:
-                raise InvalidStateError(
-                    f"Differing download/final dest paths is only expected "
-                    f"for the decompression case. dest_path={self._dest_path_intermediate} "
-                    f"final_dest_path={self._dest_path_final}"
-                )
-
-            logging.debug(f"Decompressing to {self._dest_path_final}")
-            self._dest_path_final.parent.mkdir(parents=True, exist_ok=True)
+            logging.debug(f"Decompressing {self._dest_path_for_logging}")
             self._dest_file.seek(0, io.SEEK_SET)
+            self._dest_path_restored, output_file = self._create_temp_file(
+                prefix="atbu_r_", mode="xb"
+            )
             with (
                 gzip.GzipFile(mode="rb", fileobj=self._dest_file) as input_file_gz,
-                open(self._dest_path_final, mode="wb") as output_file,
+                output_file,
             ):
                 hasher = GlobalHasherDefinitions().create_hasher()
                 while True:
@@ -258,16 +223,7 @@ class RestoreFile(StorageFileRetriever):
             self._dest_file.close()
             self._dest_file = None
 
-            self.total_cleartext_bytes = os.path.getsize(self._dest_path_final)
-            os.remove(self._dest_path_intermediate)
-
-        os.utime(
-            path=self._dest_path_final,
-            times=(
-                self.file_info.accessed_time_posix,
-                self.file_info.modified_time_posix,
-            ),
-        )
+            self.total_cleartext_bytes = os.path.getsize(self._dest_path_restored)
 
         self.perform_common_checks(
             log_msg_prefix_str="RestoreFile",
@@ -275,19 +231,28 @@ class RestoreFile(StorageFileRetriever):
             orig_file_info=self.file_info,
         )
 
+        os.utime(
+            path=self._dest_path_restored,
+            times=(
+                self.file_info.accessed_time_posix,
+                self.file_info.modified_time_posix,
+            ),
+        )
+
+        # The restored file passed all checks: move it to its final path.
+        self._raise_if_final_path_exists_not_allowed()
+        self._dest_path_final.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src=self._dest_path_restored, dst=self._dest_path_final)
+        self._dest_path_restored = None
+
     def download_failed(self):
-        if self._dest_file:
-            self._dest_file.close()
-            self._dest_file = None
-            try:
-                os.remove(path=self._dest_path_intermediate)
-            except FileNotFoundError:
-                pass
+        # Nothing was moved to the final path.
+        self._remove_temp_files()
 
     def final_cleanup(self):
-        if self._dest_file:
-            self._dest_file.close()
-            self._dest_file = None
+        # Also covers an exception download_failed does not see, such as
+        # KeyboardInterrupt.
+        self._remove_temp_files()
 
 
 class Restore:
