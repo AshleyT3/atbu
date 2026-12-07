@@ -382,6 +382,22 @@ def apply_default_selection_patterns(sel_info_list: list[StorageSelectionInfo]):
             )
 
 
+def _get_nothing_matched_message(sel_info: StorageSelectionInfo, what: str) -> str:
+    # Specifiers are on their own lines so they do not disturb the text
+    # around them.
+    specifiers = [
+        f"{sp.scope}:{sp.original_pattern}" for sp in sel_info.selection_patterns
+    ]
+    lines = [f"No {what} matched for '{sel_info.storage_def_name}' using these specifiers:"]
+    lines.extend(f"    {specifier}" for specifier in specifiers)
+    scope_prefixes = tuple(f"{scope}:" for scope in SELECTION_SCOPES)
+    for sp, specifier in zip(sel_info.selection_patterns, specifiers):
+        if sp.original_pattern.lower().startswith(scope_prefixes):
+            lines.append(f"This specifier repeats its prefix, which may be a typo:")
+            lines.append(f"    {specifier}")
+    return os.linesep.join(lines)
+
+
 def user_specifiers_to_selections(
     specifiers: list[str],
     no_selections_ok: bool = False,
@@ -409,16 +425,22 @@ def user_specifiers_to_selections(
     sbs_list_list = get_specific_backup_selections(sel_info_list)
 
     if not no_selections_ok:
-        # Validate selections.
-        for sbs_list in sbs_list_list:
-            file_info_count = 0
-            for sbs in sbs_list:
-                file_info_count += len(sbs.selected_fi)
-            if file_info_count == 0:
+        # Validate selections, for each storage definition. A storage
+        # definition without any matching backups has no selections.
+        for sel_info in sel_info_list:
+            sbs_list = [
+                sbs
+                for sbs_list in sbs_list_list
+                for sbs in sbs_list
+                if sbs.sel_info is sel_info
+            ]
+            if len(sbs_list) == 0:
                 raise BackupSelectionError(
-                    f"No selected files for {sbs_list[0].storage_def_name}. "
-                    f"You must have at least one storage, backup, and file specifier. "
-                    f"Example: storage:<storage_def_name> backup:last files:*"
+                    _get_nothing_matched_message(sel_info=sel_info, what="backups")
+                )
+            if sum(len(sbs.selected_fi) for sbs in sbs_list) == 0:
+                raise BackupSelectionError(
+                    _get_nothing_matched_message(sel_info=sel_info, what="files")
                 )
 
     # Everything seems OK, return selections to caller.

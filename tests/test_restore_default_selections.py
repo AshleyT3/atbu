@@ -91,3 +91,46 @@ def test_restore_location_specifier_refused(backed_up_dest):
     assert "The restore location 'backup:last' looks like a specifier." in (
         proc.stdout + proc.stderr
     )
+
+
+@pytest.mark.parametrize(
+    "specifiers,expected_lines",
+    [
+        (
+            ["files:files:*.txt"],
+            [
+                "No files matched for 'test-dest' using these specifiers:",
+                "    backup:last",
+                "    files:files:*.txt",
+                "This specifier repeats its prefix, which may be a typo:",
+            ],
+        ),
+        (
+            ["files:*.no-such-ext"],
+            [
+                "No files matched for 'test-dest' using these specifiers:",
+                "    backup:last",
+                "    files:*.no-such-ext",
+            ],
+        ),
+        (
+            ["backup:no-such-backup"],
+            [
+                "No backups matched for 'test-dest' using these specifiers:",
+                "    backup:no-such-backup",
+                "    files:*",
+            ],
+        ),
+    ],
+)
+def test_restore_nothing_matched(tmp_path: Path, backed_up_dest, specifiers, expected_lines):
+    _, dest_dir, run_atbu = backed_up_dest
+    restore_dir = tmp_path / "restore"
+
+    proc = run_atbu(["restore", str(dest_dir), *specifiers, str(restore_dir)])
+    output = proc.stdout + proc.stderr
+    assert proc.returncode != 0, output
+    output_lines = output.splitlines()
+    for line in expected_lines:
+        assert any(l.endswith(line) for l in output_lines), output
+    assert ("repeats its prefix" in output) == ("files:files:" in specifiers[0])
