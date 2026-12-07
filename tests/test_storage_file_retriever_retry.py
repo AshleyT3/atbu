@@ -12,8 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 r"""A download that fails partway with a retryable error (for example, a
-network error during a cloud restore) is retried from the start, and the
-retried download restores the file.
+network error during a cloud restore or verify) is retried from the start, and
+the retried download restores or verifies the file. Temp files of a failed
+attempt or a failed file are removed.
 """
 
 import os
@@ -23,13 +24,14 @@ import subprocess
 
 import pytest
 
-from atbu.tools.backup.backup_core import StorageFileRetriever
-from atbu.tools.backup.backup_dao import close_db_api
+from atbu.tools.backup.backup_core import StorageDefinition, StorageFileRetriever
+from atbu.tools.backup.backup_dao import BackupFileInformation, close_db_api
 from atbu.tools.backup.backup_selections import (
     get_all_specific_backup_file_info,
     user_specifiers_to_selections,
 )
 from atbu.tools.backup.restore import RestoreFile
+from atbu.tools.backup.verify import VerifyFile
 
 from .test_local_dest_setup import _isolate_home
 
@@ -41,11 +43,16 @@ class _TestRetryableError(Exception):
     pass
 
 
-@pytest.mark.parametrize("compression", ["normal", "none"])
-@pytest.mark.parametrize("is_encrypted", [True, False])
-def test_retry_after_partial_download(
-    tmp_path: Path, monkeypatch, compression, is_encrypted
-):
+class _TestNotRetryableError(Exception):
+    pass
+
+
+def _backup_test_file(
+    tmp_path: Path, monkeypatch, is_encrypted: bool, compression: str
+) -> tuple[Path, BackupFileInformation, StorageDefinition]:
+    """Back up one test file to a local destination. Returns the source
+    directory, and the file's backup information and storage definition.
+    """
     source_dir = tmp_path / "source"
     source_dir.mkdir()
     # Test data only.
@@ -79,17 +86,7 @@ def test_retry_after_partial_download(
     try:
         sbs_list = sbs_list_list[0]
         file_info = get_all_specific_backup_file_info(sbs_list=sbs_list)[0]
-        restore_dir = tmp_path / "restore"
-        restore_dir.mkdir()
-        temp_dir = restore_dir / "test-temp"
-        temp_dir.mkdir()
-        restore_file = RestoreFile(
-            file_info=file_info,
-            dest_root_location=str(restore_dir),
-            allow_overwrite=False,
-            storage_def=sbs_list[0].storage_def,
-            temp_dir=str(temp_dir),
-        )
+        return source_dir, file_info, sbs_list[0].storage_def
     finally:
         for sbs_list in sbs_list_list:
             for sbs in sbs_list:
@@ -98,10 +95,17 @@ def test_retry_after_partial_download(
         # be used by the next test (see get_db_api).
         close_db_api()
 
+
+def _fail_first_download_partway(
+    monkeypatch, retriever: StorageFileRetriever, error_type: type
+) -> list:
+    """The first download raises error_type after three chunks. Returns a list
+    with an entry for each download attempt.
+    """
     # Small chunks, so the first attempt fails after a few of them.
-    restore_file._download_chunk_size = TEST_CHUNK_SIZE  # pylint: disable=protected-access
+    retriever._download_chunk_size = TEST_CHUNK_SIZE  # pylint: disable=protected-access
     monkeypatch.setattr(StorageFileRetriever, "RETRY_DEFAULT_DELAY_SECONDS", 0)
-    original_get_download_iterator = restore_file.get_download_iterator
+    original_get_download_iterator = retriever.get_download_iterator
     attempts = []
 
     def get_download_iterator():
@@ -113,12 +117,37 @@ def test_retry_after_partial_download(
         def fail_after_three_chunks():
             for count, chunk in enumerate(download_iter):
                 if count == 3:
-                    raise _TestRetryableError("Test: connection lost.")
+                    raise error_type("Test: connection lost.")
                 yield chunk
 
         return fail_after_three_chunks(), (_TestRetryableError,)
 
-    restore_file.get_download_iterator = get_download_iterator
+    retriever.get_download_iterator = get_download_iterator
+    return attempts
+
+
+@pytest.mark.parametrize("compression", ["normal", "none"])
+@pytest.mark.parametrize("is_encrypted", [True, False])
+def test_restore_retry_after_partial_download(
+    tmp_path: Path, monkeypatch, compression, is_encrypted
+):
+    source_dir, file_info, storage_def = _backup_test_file(
+        tmp_path, monkeypatch, is_encrypted, compression
+    )
+    restore_dir = tmp_path / "restore"
+    restore_dir.mkdir()
+    temp_dir = restore_dir / "test-temp"
+    temp_dir.mkdir()
+    restore_file = RestoreFile(
+        file_info=file_info,
+        dest_root_location=str(restore_dir),
+        allow_overwrite=False,
+        storage_def=storage_def,
+        temp_dir=str(temp_dir),
+    )
+    attempts = _fail_first_download_partway(
+        monkeypatch, restore_file, _TestRetryableError
+    )
 
     fi, ex = restore_file.run(wi=None)
 
@@ -127,3 +156,59 @@ def test_retry_after_partial_download(
     assert fi.is_successful
     restored_path = restore_dir / file_info.restore_path
     assert restored_path.read_bytes() == (source_dir / TEST_FILE_NAME).read_bytes()
+    assert not any(temp_dir.iterdir())
+
+
+@pytest.mark.parametrize("is_local_compare", [True, False])
+@pytest.mark.parametrize("compression", ["normal", "none"])
+def test_verify_retry_after_partial_download(
+    tmp_path: Path, monkeypatch, compression, is_local_compare
+):
+    _, file_info, storage_def = _backup_test_file(
+        tmp_path, monkeypatch, is_encrypted=True, compression=compression
+    )
+    temp_dir = tmp_path / "test-temp"
+    temp_dir.mkdir()
+    verify_file = VerifyFile(
+        storage_def=storage_def,
+        file_info=file_info,
+        is_perform_local_compare=is_local_compare,
+        local_compare_root_location=None,
+        temp_dir=str(temp_dir),
+    )
+    attempts = _fail_first_download_partway(
+        monkeypatch, verify_file, _TestRetryableError
+    )
+
+    fi, ex = verify_file.run(wi=None)
+
+    assert len(attempts) == 2
+    assert ex is None, f"The retried download failed: {ex!r}"
+    assert fi.is_successful
+    assert not any(temp_dir.iterdir())
+
+
+@pytest.mark.parametrize("compression", ["normal", "none"])
+def test_verify_failure_removes_temp_files(tmp_path: Path, monkeypatch, compression):
+    _, file_info, storage_def = _backup_test_file(
+        tmp_path, monkeypatch, is_encrypted=True, compression=compression
+    )
+    temp_dir = tmp_path / "test-temp"
+    temp_dir.mkdir()
+    verify_file = VerifyFile(
+        storage_def=storage_def,
+        file_info=file_info,
+        is_perform_local_compare=True,
+        local_compare_root_location=None,
+        temp_dir=str(temp_dir),
+    )
+    attempts = _fail_first_download_partway(
+        monkeypatch, verify_file, _TestNotRetryableError
+    )
+
+    fi, ex = verify_file.run(wi=None)
+
+    assert len(attempts) == 1
+    assert isinstance(ex, _TestNotRetryableError)
+    assert not fi.is_successful
+    assert not any(temp_dir.iterdir())

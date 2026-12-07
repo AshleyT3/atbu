@@ -141,10 +141,31 @@ class VerifyFile(StorageFileRetriever):
             self.disable_cleartext_hashing()
             return
 
+    def _remove_temp_dest_file(self):
+        if self._temp_dest_file is not None:
+            # Verify of a compressed file decrypts the compressed file to a
+            # subdirectory in the user's temp directory, where it is then
+            # decompressed for verify of the decompressed bytes. Zero'ing the
+            # file is a best-effort and should not be considered a secure
+            # clear. Python states it acquires temp file with exclusive access,
+            # and it is kept open through the following.
+            clear_file(fileobj=self._temp_dest_file, byte_pattern=[0x00])
+            self._temp_dest_file.close()
+            self._temp_dest_file = None
+        if self._temp_dest_path is not None:
+            try:
+                os.remove(self._temp_dest_path)
+            except FileNotFoundError:
+                pass
+            self._temp_dest_path = None
+
     def attempt_failed_cleanup(self):
+        """Called after a failed attempt. The retry verifies from the beginning."""
         if self.local_compare_file:
             self.local_compare_file.close()
             self.local_compare_file = None
+        self.total_compare_bytes = 0
+        self._remove_temp_dest_file()
 
     def report_progress(self, percent: int):
         logging.debug(f"{percent: >3}% completed of {self.file_info.path_without_root}")
@@ -210,15 +231,7 @@ class VerifyFile(StorageFileRetriever):
                                 f"path={self.local_compare_path_str}"
                             )
             self._cleartext_digest = cleartext_hasher.get_primary_hexdigest()
-            # Verify of a compressed file decrypts the compressed file to a
-            # subdirectory in the user's temp directory, where it is then
-            # decompressed for verify of the decompressed bytes. Zero'ing the
-            # file is a best-effort and should not be considered a secure
-            # clear. Python states it acquires temp file with exclusive access,
-            # and it is kept open through the following.
-            clear_file(fileobj=self._temp_dest_file, byte_pattern=[0x00])
-            self._temp_dest_file.close()
-            os.remove(self._temp_dest_path)
+            self._remove_temp_dest_file()
 
         if self.local_compare_file:
             self.local_compare_file.close()
@@ -244,6 +257,8 @@ class VerifyFile(StorageFileRetriever):
         if self.local_compare_file:
             self.local_compare_file.close()
             self.local_compare_file = None
+        # Removed already unless the verify failed.
+        self._remove_temp_dest_file()
 
 
 class Verify:
