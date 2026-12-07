@@ -18,6 +18,7 @@ robust Shared Access Signature (SAS) credentials.
 
 # pylint: disable=missing-class-docstring)
 
+import logging
 from typing import Iterator
 from uuid import uuid4
 
@@ -146,9 +147,13 @@ class AzureStorageInterface(StorageInterface):
         secret = self.driver_config[CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET]
         if isinstance(secret, (CredentialByteArray, bytearray, bytes)):
             secret = secret.decode("utf-8")
+        # The Azure SDK logs each HTTP request and response at INFO, which
+        # would be console output. Log them at DEBUG instead (i.e., to a
+        # --loglevel DEBUG log file).
         blob_service_client = BlobServiceClient(
             account_url=f"https://{storage_account_name}.blob.core.windows.net",
             credential=secret,
+            http_logging_level=logging.DEBUG,
         )
         return blob_service_client
 
