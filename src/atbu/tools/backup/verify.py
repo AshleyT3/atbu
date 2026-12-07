@@ -44,6 +44,8 @@ from atbu.common.exception import (
 from .exception import *
 from .backup_core import (
     BACKUP_OPERATION_NAME_VERIFY,
+    BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
+    FileOperationProgress,
     DEFAULT_MAX_SIMULTANEOUS_FILE_BACKUPS,
     BackupAnomaly,
     log_anomalies_report,
@@ -332,6 +334,10 @@ class Verify:
         self._is_used = True
         logging.info(f"Starting verify from '{self.storage_def.storage_def_name}'...")
         pending_verifications = set()
+        progress = FileOperationProgress(
+            total_files=len(self.selected_files),
+            done_description="verified",
+        )
         try:
             logging.info(f"Scheduling verification jobs...", extra={"verbosity": 1})
             for file_info in self.selected_files:
@@ -359,6 +365,7 @@ class Verify:
                     fs=pending_verifications,
                     max_allowed_pending=Verify.MAX_SIMULTANEOUS_FILES,
                 )
+                progress.log()
                 future = self._subprocess_pipeline.submit(
                     work_item=BackupPipelineWorkItem(
                         operation_name=BACKUP_OPERATION_NAME_VERIFY,
@@ -368,6 +375,7 @@ class Verify:
                     )
                 )
                 pending_verifications.add(future)
+                progress.add(future=future, size_in_bytes=file_info.size_in_bytes)
         except Exception as ex:
             logging.error(
                 f"Unexpected exception during _verify_files. {exc_to_string(ex)}"
@@ -378,9 +386,13 @@ class Verify:
                 f"Wait for verify file operations to complete...", extra={"verbosity": 1}
             )
             while len(pending_verifications) > 0:
+                # The timeout allows progress to be logged while waiting.
                 done, pending_verifications = futures.wait(
-                    fs=pending_verifications, return_when=FIRST_COMPLETED
+                    fs=pending_verifications,
+                    timeout=BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
+                    return_when=FIRST_COMPLETED,
                 )
+                progress.log()
                 num_completed = len(done)
                 fi_complete = []
                 new_anomalies: list[BackupAnomaly] = []

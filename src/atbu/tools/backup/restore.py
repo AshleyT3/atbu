@@ -51,6 +51,8 @@ from .config import (
 from .storage_interface.base import DEFAULT_MAX_SIMULTANEOUS_FILE_BACKUPS
 from .backup_core import (
     BACKUP_OPERATION_NAME_RESTORE,
+    BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
+    FileOperationProgress,
     BackupAnomaly,
     log_anomalies_report,
     StorageDefinition,
@@ -380,6 +382,10 @@ class Restore:
         self._is_used = True
         logging.info(f"Starting restore from '{self.storage_def.storage_def_name}'...")
         pending_restores = set()
+        progress = FileOperationProgress(
+            total_files=len(self._selected_files),
+            done_description="restored",
+        )
         try:
             logging.info(f"Scheduling restore jobs...", extra={"verbosity": 1})
             for file_info in self._selected_files:
@@ -407,6 +413,7 @@ class Restore:
                     fs=pending_restores,
                     max_allowed_pending=Restore.MAX_SIMULTANEOUS_FILES,
                 )
+                progress.log()
                 future = self._subprocess_pipeline.submit(
                     work_item=BackupPipelineWorkItem(
                         operation_name=BACKUP_OPERATION_NAME_RESTORE,
@@ -416,6 +423,7 @@ class Restore:
                     )
                 )
                 pending_restores.add(future)
+                progress.add(future=future, size_in_bytes=file_info.size_in_bytes)
         except Exception as ex:
             logging.error(
                 f"Unexpected exception during _restore_files. {exc_to_string(ex)}"
@@ -426,9 +434,13 @@ class Restore:
                 f"Wait for restore file operations to complete...", extra={"verbosity": 1}
             )
             while len(pending_restores) > 0:
+                # The timeout allows progress to be logged while waiting.
                 done, pending_restores = futures.wait(
-                    fs=pending_restores, return_when=FIRST_COMPLETED
+                    fs=pending_restores,
+                    timeout=BACKUP_PROGRESS_LOG_INTERVAL_SECONDS,
+                    return_when=FIRST_COMPLETED,
                 )
+                progress.log()
                 num_completed = len(done)
                 fi_complete = []
                 new_anomalies: list[BackupAnomaly] = []

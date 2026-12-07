@@ -91,6 +91,41 @@ from .storage_interface.base import (
 from .backup_dao import *
 
 
+class FileOperationProgress:
+    """Logs the progress of file operations (i.e., restore, verify), at most
+    once per BACKUP_PROGRESS_LOG_INTERVAL_SECONDS, for example:
+
+        Completed 120 of 342 files (1,234.5 MB restored)
+
+    Args:
+        total_files (int): The number of files to process.
+        done_description (str): Describes the completed bytes, i.e., "restored".
+    """
+
+    def __init__(self, total_files: int, done_description: str):
+        self.total_files = total_files
+        self.done_description = done_description
+        self._future_to_size: dict[futures.Future, int] = {}
+        # Short operations finish before any progress is logged.
+        self._last_log_perfsec = time.perf_counter()
+
+    def add(self, future: futures.Future, size_in_bytes: int):
+        self._future_to_size[future] = size_in_bytes if size_in_bytes else 0
+
+    def log(self):
+        now = time.perf_counter()
+        if now - self._last_log_perfsec < BACKUP_PROGRESS_LOG_INTERVAL_SECONDS:
+            return
+        self._last_log_perfsec = now
+        done_sizes = [
+            size for future, size in self._future_to_size.items() if future.done()
+        ]
+        logging.info(
+            f"Completed {len(done_sizes)} of {self.total_files} files "
+            f"({sum(done_sizes) / 1000000.0:,.1f} MB {self.done_description})"
+        )
+
+
 def _is_debug_logging():
     return logging.getLogger().getEffectiveLevel() <= logging.DEBUG
 
