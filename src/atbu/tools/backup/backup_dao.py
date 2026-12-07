@@ -93,16 +93,34 @@ _DBAPI_INSTANCES = threading.local()
 
 
 def get_db_api(db_file_path) -> DbAppApi:
-    if not hasattr(_DBAPI_INSTANCES, "db_api"):
-        _DBAPI_INSTANCES.db_api = DbAppApi.open_db(db_file_path=db_file_path)
-    return _DBAPI_INSTANCES.db_api
+    # One open database per backup information file, for each thread. One
+    # command can read more than one, such as a restore from two destinations.
+    if not hasattr(_DBAPI_INSTANCES, "db_apis"):
+        _DBAPI_INSTANCES.db_apis = dict[str, DbAppApi]()
+    db_key = os.path.normcase(os.path.abspath(str(db_file_path)))
+    db_api = _DBAPI_INSTANCES.db_apis.get(db_key)
+    if db_api is None:
+        db_api = DbAppApi.open_db(db_file_path=db_file_path)
+        _DBAPI_INSTANCES.db_apis[db_key] = db_api
+    return db_api
 
 
 def close_db_api():
-    if not hasattr(_DBAPI_INSTANCES, "db_api"):
+    """Close all databases opened by get_db_api for this thread."""
+    if not hasattr(_DBAPI_INSTANCES, "db_apis"):
         return
-    _DBAPI_INSTANCES.db_api.close()
-    delattr(_DBAPI_INSTANCES, "db_api")
+    db_apis: dict[str, DbAppApi] = _DBAPI_INSTANCES.db_apis
+    delattr(_DBAPI_INSTANCES, "db_apis")
+    # Close every database even if closing one fails, then raise the first error.
+    first_ex = None
+    for db_api in db_apis.values():
+        try:
+            db_api.close()
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            if first_ex is None:
+                first_ex = ex
+    if first_ex is not None:
+        raise first_ex
 
 
 def sort_backup_info_filename_list(filename_list: list[str]):
@@ -388,6 +406,11 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         self.force_db_type = force_db_type
         self.loaded_backup_db_file_path = None
         self.loaded_backup_db_file_type = DatabaseFileType.DEFAULT
+        # The file opened by _open_db_persistent. Queries use it rather than
+        # primary_db_full_path, which is built from the backup name stored in
+        # the database and can differ from the file name, such as after a
+        # storage definition is imported under a new name and recovered.
+        self._persistent_db_file_path: Path = None
         self._bir: BackupInfoRetriever = None
 
     def populate_backup_info_cache(
@@ -399,7 +422,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
             start_populate = perf_counter()
             self._bir = BackupInfoRetriever(
                 get_db_api(
-                    db_file_path=self.primary_db_full_path,
+                    db_file_path=self._persistent_db_file_path,
                 ),
                 BackupFileInformation
             )
@@ -486,7 +509,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         bfi: BackupFileInformation,
     ) -> BackupFileInformation:
         if self.is_persistent_db_conn:
-            db_api = get_db_api(db_file_path=self.primary_db_full_path)
+            db_api = get_db_api(db_file_path=self._persistent_db_file_path)
             return db_api.get_duplicate_file(
                 deduplication_option=deduplication_option, bfi=bfi,
                 cls_entity=BackupFileInformation,
@@ -508,7 +531,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
                     path=fi.path,
                 )
             else:
-                db_api = get_db_api(db_file_path=self.primary_db_full_path)
+                db_api = get_db_api(db_file_path=self._persistent_db_file_path)
                 fi_most_recent = db_api.get_most_recent_backup_of_path(
                     path_to_find=fi.path,
                     cls_entity=BackupFileInformation,
@@ -781,7 +804,9 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
                 )
             db_api.commit()
 
-    def _load_backup_info_from_db(self, db_api: DbAppApi):
+    def _load_backup_info_from_db(
+        self, db_api: DbAppApi, db_file_path: Union[str, Path]
+    ):
 
         _, db_name, db_ver = db_api.get_backup_db_root()
 
@@ -796,7 +821,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
 
         sbi_list = db_api.get_specific_backups(
             is_persistent_db_conn=self.is_persistent_db_conn,
-            backup_database_file_path=self.primary_db_full_path,
+            backup_database_file_path=db_file_path,
             backup_base_name=self.backup_base_name,
             cls_entity=SpecificBackupInformation,
         )
@@ -812,13 +837,14 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         if not self.is_persistent_db_conn:
             raise InvalidStateError("The db.open_db_persistent must be True.")
         db_api = get_db_api(db_file_path=db_file_path)
-        self._load_backup_info_from_db(db_api=db_api)
+        self._persistent_db_file_path = Path(db_file_path)
+        self._load_backup_info_from_db(db_api=db_api, db_file_path=db_file_path)
 
     def _open_db_load_entire_db(self, db_file_path: Union[str, Path]):
         if self.is_persistent_db_conn:
             raise InvalidStateError("The db.open_db_persistent must be False.")
         with DbAppApi.open_db(db_file_path=db_file_path) as db_api:
-            self._load_backup_info_from_db(db_api=db_api)
+            self._load_backup_info_from_db(db_api=db_api, db_file_path=db_file_path)
         self._rebuild_hashes()
 
     def save(

@@ -91,8 +91,8 @@ def _backup_test_file(
         for sbs_list in sbs_list_list:
             for sbs in sbs_list:
                 sbs.sel_info.storage_def_process_lock.release()
-        # The backup information database stays open for this thread, and would
-        # be used by the next test (see get_db_api).
+        # The backup information database stays open for this thread (see
+        # get_db_api).
         close_db_api()
 
 
