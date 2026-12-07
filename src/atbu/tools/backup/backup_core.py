@@ -3123,6 +3123,31 @@ class StorageFileRetriever(ProcessThreadContextMixin):
         """
         pass
 
+    def _reset_download_state(self):
+        """Reset what a download attempt builds up, so a retry, which downloads
+        from the beginning, starts as the first attempt did.
+        """
+        self.preamble_dict = None
+        self.preamble_compression = None
+        self.preamble_digest = None
+        self.preamble_size_in_bytes = None
+        self.preamble_modified_time_posix = None
+        self.preamble_accessed_time_posix = None
+        self.preamble_path_without_root = None
+        self._dec = None
+        self._hasher_ciphertext = None
+        if self._storage_def.is_encryption_used:
+            self._hasher_ciphertext = GlobalHasherDefinitions().create_hasher()
+        self._hasher_cleartext = GlobalHasherDefinitions().create_hasher()
+        self._cleartext_digest = None
+        self._is_first_chunk = True
+        self._is_last_chunk = False
+        self.total_cleartext_bytes = 0
+        self.total_ciphertext_bytes = 0
+        self._header_version = None
+        self._header_option_flags = None
+        self._header_IV = None
+
     def run(self, wi: BackupPipelineWorkItem):  # pylint: disable=unused-argument
         try:
             self.file_info.is_successful = False
@@ -3133,11 +3158,6 @@ class StorageFileRetriever(ProcessThreadContextMixin):
                 f"StorageFileRetriever: {self.get_exec_context_log_stamp_str()} "
                 f"path={self._backing_fi.path_without_root}"
             )
-            self._dec = None
-            self._hasher_ciphertext = None
-            if self._storage_def.is_encryption_used:
-                self._hasher_ciphertext = GlobalHasherDefinitions().create_hasher()
-            self._hasher_cleartext = GlobalHasherDefinitions().create_hasher()
             is_prepare_called = False
             retry_delay = StorageFileRetriever.RETRY_DEFAULT_DELAY_SECONDS
             download_iter: Iterator[bytes] = None
@@ -3145,6 +3165,8 @@ class StorageFileRetriever(ProcessThreadContextMixin):
             is_retry_okay: bool = False
             while True:
                 try:
+                    # Each attempt downloads from the beginning.
+                    self._reset_download_state()
                     logging.debug(f"StorageFileRetriever: Get download iterator...")
                     download_iter, retry_exception_types = self.get_download_iterator()
 
