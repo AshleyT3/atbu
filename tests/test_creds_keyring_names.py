@@ -16,6 +16,7 @@ same storage definition name. These tests do not use the OS keyring: an
 in-memory credential store stands in for it.
 """
 
+import logging
 from pathlib import Path
 import shutil
 
@@ -256,3 +257,22 @@ def test_import_by_name_keyring_entry_exists(
     assert (bytes(test_credential_store[ENC_KEYRING_ENTRY]) != b"test-other-entry") == (
         is_imported
     )
+
+
+def test_import_keyring_dest_no_missing_storage_secret_message(
+    tmp_path: Path, monkeypatch, capsys, caplog, test_credential_store
+):
+    # A local destination has no storage secret, which is not worth a message.
+    dest_dir, export_file, _ = _create_dest_and_export(
+        tmp_path, monkeypatch, is_keyring=True
+    )
+    capsys.readouterr()
+    caplog.clear()
+
+    _run_creds(monkeypatch, ["import", str(dest_dir), str(export_file), "--force"])
+
+    output = capsys.readouterr().out + "".join(
+        r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG
+    )
+    assert "Restoring secrets from backup file to keyring." in output
+    assert "not found. Continuing" not in output

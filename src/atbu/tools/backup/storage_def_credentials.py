@@ -15,6 +15,7 @@ r"""Storage definition credentials and related helpers.
 """
 
 import base64
+import logging
 import os
 from typing import Union
 
@@ -373,8 +374,10 @@ def restore_keyring_secrets(
             affected_section = affected_section[section_name]
         if affected_section is None or len(affected_section) == 0:
             # TODO: Consider determining from file what must be present.
-            # For now, output a message to assist with refactoring verification.
-            print(
+            # Not all storage definitions have every credential (e.g., a local
+            # destination has no storage secret), so this is not output
+            # normally.
+            logging.debug(
                 f"The credential for '{cred_def_friendly_name}' not found. Continuing..."
             )
             continue
