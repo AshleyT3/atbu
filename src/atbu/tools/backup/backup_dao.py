@@ -613,10 +613,17 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
                 f"{backup_database_file_path}"
             )
 
-        if not sbi_to_insert_hint or current_file_type == DetectedFileType.NOTFOUND:
+        if current_file_type == DetectedFileType.NOTFOUND:
             self.create_db(
                 db_file_path=backup_database_file_path,
                 overwrite=True,
+            )
+        elif not sbi_to_insert_hint:
+            # An existing database is only added to, one backup at a time.
+            raise BackupInformationError(
+                f"The backup information file exists, so a backup to add is "
+                f"required. The file:\n"
+                f"{backup_database_file_path}"
             )
         else:
             self.save_backup_into_db(

@@ -13,7 +13,8 @@
 # limitations under the License.
 r"""Backup information (history) is SQLite only. A JSON backup information
 file, supported by earlier releases, is refused with a message saying how to
-convert it. Saving refuses to replace a file that is not an SQLite database.
+convert it. Saving refuses to replace a file that is not an SQLite database,
+and an existing database is only added to, one backup at a time.
 """
 
 import gzip
@@ -21,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from atbu.tools.backup.backup_dao import BackupInformationDatabase
+from atbu.tools.backup.backup_dao import BackupInformationDatabase, close_db_api
 from atbu.tools.backup.exception import BackupInformationError
 
 
@@ -58,3 +59,22 @@ def test_save_refuses_a_file_that_is_not_backup_information(tmp_path: Path):
 
     assert "must be an SQLite database" in str(exc_info.value)
     assert not_history_path.read_bytes() == not_history_bytes
+
+
+def test_save_without_a_backup_does_not_replace_existing_database(tmp_path: Path):
+    try:
+        bid = BackupInformationDatabase.load(
+            backup_base_name="test-dest",
+            backup_info_dir=tmp_path,
+            create_if_not_exist=True,
+        )
+    finally:
+        close_db_api()
+    history_path = tmp_path / "test-dest.atbuinf"
+    history_bytes = history_path.read_bytes()
+
+    with pytest.raises(BackupInformationError) as exc_info:
+        bid.save(dest_backup_info_dir=tmp_path, create_numbered_backup=False)
+
+    assert "backup to add is required" in str(exc_info.value)
+    assert history_path.read_bytes() == history_bytes
