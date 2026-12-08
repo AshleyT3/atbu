@@ -53,7 +53,6 @@ from .config import (
     get_automated_testing_mode,
     register_storage_def_config_override,
 )
-from .backup_constants import DatabaseFileType
 from .db_api import (
     get_db_api_default_cache_size,
     is_preread_db_files,
@@ -822,22 +821,6 @@ same since the last backup, but the digests are different.""",
         choices=BACKUP_COMPRESSION_CHOICES,
         help=f"""Set the backup compression level. The default is '{BACKUP_COMPRESSION_DEFAULT}'.
 """,
-    )
-    parser_backup.add_argument(
-        "--db-type",
-        choices=[
-            DatabaseFileType.DEFAULT.value,
-            DatabaseFileType.JSON.value,
-            DatabaseFileType.SQLITE.value,
-        ],
-        default=DatabaseFileType.DEFAULT.value,
-        help=
-"""When saving the history database, force using a particular history database type other than
-the default. The default is to use whatever was detected at the time the history database was
-loaded, or if a new database is being created, 'sqlite'. Specify 'json' to force using a textual
-JSON format. Once using a JSON format, specify 'sqlite' to force the format back to SQLite.
-The JSON format can be useful for those who have a relatively small set of files where the
-convenience of the JSON text file is both managable and worthwhile.""",
     )
     parser_backup.add_argument(
         "--dryrun",

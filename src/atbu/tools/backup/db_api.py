@@ -15,6 +15,7 @@ r"""Thin SQL DB API layer.
 """
 # pylint: disable=missing-class-docstring,missing-function-docstring
 
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -872,7 +873,6 @@ class DbAppApi:
 
     def get_specific_backups(
         self,
-        is_persistent_db_conn: bool,
         backup_database_file_path: str,
         backup_base_name: str,
         cls_entity: SpecificBackupInformationEntityT = SpecificBackupInformationEntity,
@@ -886,7 +886,6 @@ class DbAppApi:
             # (1, 1, 'abc-20240820-064641', '2024-08-20 06:46:41+00:00', b'...', 'full')
             specific_backup_name = row[2]
             result[specific_backup_name] = cls_entity(
-                is_persistent_db_conn=is_persistent_db_conn,
                 backup_database_file_path=backup_database_file_path,
                 backup_base_name=backup_base_name,
                 specific_backup_name=specific_backup_name,

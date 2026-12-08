@@ -1930,7 +1930,6 @@ class Backup:
         secondary_backup_info_dirs: list[str],
         source_file_info_list: list[BackupFileInformation],
         storage_def: StorageDefinition,
-        force_db_type: DatabaseFileType,
         is_dryrun: bool,
     ) -> None:
         self.is_dryrun = is_dryrun
@@ -1959,7 +1958,6 @@ class Backup:
             backup_info_dir=self.primary_backup_info_dir,
             backup_database_file_path=None,
             create_if_not_exist=True,
-            force_db_type=force_db_type,
         )
         logging.info(f"Backup history loaded.")
 
@@ -1985,7 +1983,6 @@ class Backup:
             time.sleep(0.1)
 
         self.final_results = SpecificBackupInformation(
-            is_persistent_db_conn=self._backup_history.is_persistent_db_conn,
             backup_database_file_path=self._backup_history.primary_db_full_path,
             backup_base_name=self.storage_def.storage_def_name,
             specific_backup_name=self._specific_backup_name,
@@ -2104,14 +2101,6 @@ class Backup:
         if self.is_dryrun:
             logging.info(f"*** Dry run, not saving backup information.")
             return
-
-        # For debug purposes, save final individual backup into to separate file.
-        # backup_info_file = (
-        #     self.primary_backup_info_dir / f"{self._specific_backup_name}{BACKUP_INFO_EXTENSION}"
-        # )
-        # logging.info(f"Saving backup info file: {backup_info_file}")
-        # self.final_results.save_to_file(path=backup_info_file)
-        # logging.info(f"Backup info file saved: {backup_info_file}")
 
         # Add the backup info to the db, save the db.
         logging.info(

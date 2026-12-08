@@ -18,7 +18,6 @@ from typing import TypeVar, Union
 import os
 from datetime import datetime
 from pathlib import Path
-from collections import defaultdict
 
 from atbu.common.exception import *
 
@@ -54,7 +53,6 @@ class BackupFileInformationEntity(FileInformation):
         sb_id: int = None,
         bfi_id: int = None,
     ):
-        """If adding/removing arguments, update backup_info_json_enc_dec."""
         super().__init__(path=path)
         self.sb_id = sb_id
         self.bfi_id = bfi_id
@@ -219,7 +217,6 @@ class SpecificBackupInformationEntity:
 
     def __init__(
         self,
-        is_persistent_db_conn: bool = False,
         backup_database_file_path: str = None,
         backup_base_name: str = None,
         specific_backup_name: str = None,
@@ -228,9 +225,7 @@ class SpecificBackupInformationEntity:
         backup_type: str = None,
         sbi_id: int = None,
     ):
-        """If adding/removing arguments, update backup_info_json_enc_dec."""
         self.backup_start_time_utc = backup_start_time_utc
-        self.is_persistent_db_conn = is_persistent_db_conn
         self.backup_database_file_path = backup_database_file_path
         self.backup_base_name = backup_base_name
         self.specific_backup_name = specific_backup_name
@@ -264,11 +259,9 @@ class SpecificBackupInformationEntity:
 class BackupInformationDatabaseEntity:
     def __init__(
         self,
-        is_persistent_db_conn: bool = False,
         backup_base_name: str = None,
         backup_info_dir: Union[str, Path] = None,
     ):
-        self.is_persistent_db_conn = is_persistent_db_conn
         self.backup_base_name = backup_base_name
         if backup_info_dir:
             backup_info_dir = Path(backup_info_dir)
@@ -281,8 +274,6 @@ class BackupInformationDatabaseEntity:
         self.backups: dict = self.all_backup_info[BACKUP_INFO_BACKUPS_SECTION_NAME]
         if self.backup_base_name is not None:
             self.backups[self.backup_base_name] = {}
-        self.path_to_most_recent_bfi: dict[str, BackupFileInformationEntity] = None
-        self.digest_to_bfi_list: defaultdict[str, list[BackupFileInformationEntity]] = None
 
     @property
     def db_base_filename(self):
