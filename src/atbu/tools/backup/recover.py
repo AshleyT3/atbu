@@ -112,20 +112,17 @@ listed above. If you are uncertain, you may want to backup those files before pr
             interface = sd.create_storage_interface()
             c = interface.get_container(container_name=sd.container_name)
             restore_file_list: list[RestoreFile] = []
-            backup_info_objects = c.list_objects(prefix=sd.storage_def_name)
-            backup_info_objects.extend(
-                c.list_objects(prefix=BACKUP_INFO_STORAGE_PREFIX)
-            )
+            # Backup information is stored with a generic name. Only that name
+            # is searched: other objects, such as backed up files, can have
+            # names starting with the storage definition name.
+            backup_info_objects = c.list_objects(prefix=BACKUP_INFO_STORAGE_PREFIX)
             for bio in backup_info_objects:
-                restore_name = bio.name.lower()
-                if restore_name.startswith(BACKUP_INFO_STORAGE_PREFIX):
-                    # This backup info was stored using the new generic naming.
-                    # Upon recovery, replace the generic portion with the specific
-                    # storage definition name
-                    restore_name = (
-                        sd.storage_def_name
-                        + restore_name[len(BACKUP_INFO_STORAGE_PREFIX) :]
-                    )
+                # Upon recovery, replace the generic portion with the specific
+                # storage definition name.
+                restore_name = (
+                    sd.storage_def_name
+                    + bio.name.lower()[len(BACKUP_INFO_STORAGE_PREFIX) :]
+                )
                 print("Building file information for storage objects...")
                 print(f"    object name .... {bio.name}")
                 print(f"    restore name ... {restore_name}")
