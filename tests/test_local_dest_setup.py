@@ -424,6 +424,117 @@ def test_backup_restore_unprotected_key(tmp_path: Path):
         assert (restore_dir / name).read_bytes() == (source_dir / name).read_bytes()
 
 
+def test_new_dest_no_encryption(tmp_path: Path, monkeypatch, caplog):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+
+    def prompt_password(prompt, prompt_again=None, hidden=True):
+        raise AssertionError("No password prompt expected.")
+
+    monkeypatch.setattr(
+        backup_cmdline, "prompt_for_password_with_yubikey_opt", prompt_password
+    )
+
+    _, storage_def_name, _, password, key_location = (
+        get_local_filesystem_backup_with_wizard(
+            storage_location_path=dest_dir,
+            is_no_encryption=True,
+        )
+    )
+
+    assert storage_def_name == "test-dest"
+    assert password is None
+    assert key_location is None
+    _, _, storage_def = backup_cmdline.get_local_filesystem_backup_info(
+        storage_location_path=dest_dir
+    )
+    assert CONFIG_SECTION_ENCRYPTION not in storage_def
+    assert "WARNING: The backup is not encrypted." in caplog.text
+
+
+@pytest.mark.parametrize(
+    "other_option",
+    [
+        {"is_prompt": True},
+        {"is_unprotected_key": True},
+        {"is_keyring": True},
+    ],
+)
+def test_new_dest_no_encryption_option_conflict(
+    tmp_path: Path, monkeypatch, other_option
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    with pytest.raises(
+        InvalidCommandLineArgument, match="--no-encryption option cannot be used with"
+    ):
+        get_local_filesystem_backup_with_wizard(
+            storage_location_path=tmp_path / "test-dest",
+            is_no_encryption=True,
+            **other_option,
+        )
+    assert not (tmp_path / "test-dest" / ".atbu").exists()
+
+
+def test_existing_dest_no_encryption_ignored_with_warning(
+    tmp_path: Path, monkeypatch, caplog
+):
+    _isolate_home(monkeypatch, tmp_path / "home")
+    dest_dir = tmp_path / "test-dest"
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_unprotected_key=True,
+    )
+
+    caplog.clear()
+    get_local_filesystem_backup_with_wizard(
+        storage_location_path=dest_dir,
+        is_no_encryption=True,
+    )
+
+    assert "Ignoring --no-encryption because 'test-dest' already exists." in caplog.text
+    assert len(_resolve_encryption_key(dest_dir)) * 8 == 256
+
+
+def test_backup_restore_no_encryption(tmp_path: Path):
+    # Test data only: random content.
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for i in range(3):
+        (source_dir / f"test-file-{i}.bin").write_bytes(os.urandom(64 * 1024))
+    dest_dir = tmp_path / "test-dest"
+    restore_dir = tmp_path / "restore"
+    home_dir = tmp_path / "home"
+    home_dir.mkdir()
+    env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
+    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    assert atbu_path is not None
+
+    # No stdin: a new destination with --no-encryption asks no questions.
+    outputs = []
+    for args in [
+        ["backup", str(source_dir), str(dest_dir), "--full", "--no-encryption"],
+        ["restore", str(dest_dir), "backup:last", "files:*", str(restore_dir)],
+    ]:
+        proc = subprocess.run(
+            [atbu_path, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+            check=False,
+        )
+        outputs.append(proc.stdout + proc.stderr)
+        assert proc.returncode == 0, outputs[-1]
+
+    assert "WARNING: The backup is not encrypted." in outputs[0]
+    # No key, so no suggestion to export one.
+    assert "IMPORTANT" not in outputs[0]
+    for i in range(3):
+        name = f"test-file-{i}.bin"
+        assert (restore_dir / name).read_bytes() == (source_dir / name).read_bytes()
+
+
 @pytest.mark.parametrize(
     "options,is_history_in_home",
     [

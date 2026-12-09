@@ -81,6 +81,7 @@ def get_local_filesystem_backup_with_wizard(
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
+    is_no_encryption: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
     """Get the storage definition of a local filesystem backup destination,
     creating it if it does not exist.
@@ -89,9 +90,10 @@ def get_local_filesystem_backup_with_wizard(
     and the backup is encrypted with a key stored in the destination's
     configuration, protected by a password the user is asked for. If is_keyring
     is True, the key is stored in the OS keyring instead. If is_unprotected_key
-    is True, the key is stored without password protection. If is_prompt is
-    True, the user is instead asked for the name and encryption choices, where
-    the key is stored in the OS keyring.
+    is True, the key is stored without password protection. If is_no_encryption
+    is True, the backup is not encrypted. If is_prompt is True, the user is
+    instead asked for the name and encryption choices, where the key is stored
+    in the OS keyring.
 
     When created, the backup history is kept only in the destination, unless
     is_history_in_home is True, where the user's home directory has the primary
@@ -106,6 +108,11 @@ def get_local_filesystem_backup_with_wizard(
     if is_prompt and (is_unprotected_key or is_keyring):
         raise InvalidCommandLineArgument(
             f"The --prompt option cannot be used with --unprotected-key or --keyring."
+        )
+    if is_no_encryption and (is_prompt or is_unprotected_key or is_keyring):
+        raise InvalidCommandLineArgument(
+            f"The --no-encryption option cannot be used with --prompt, "
+            f"--unprotected-key or --keyring."
         )
     storage_location_path = convert_to_pathlib_path(storage_location_path)
     if storage_location_path is None or storage_location_path.is_file():
@@ -131,6 +138,7 @@ def get_local_filesystem_backup_with_wizard(
                 ("--unprotected-key", is_unprotected_key),
                 ("--keyring", is_keyring),
                 ("--history-in-home", is_history_in_home),
+                ("--no-encryption", is_no_encryption),
             ]
             if is_set
         ]
@@ -153,6 +161,7 @@ def get_local_filesystem_backup_with_wizard(
             is_unprotected_key=is_unprotected_key,
             is_keyring=is_keyring,
             is_history_in_home=is_history_in_home,
+            is_no_encryption=is_no_encryption,
         )
 
     print(
@@ -300,13 +309,16 @@ def create_local_filesystem_storage_def(
     is_unprotected_key: bool,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
+    is_no_encryption: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
     """Create a local filesystem storage definition without asking the user
     questions other than a password for the backup encryption key. The key is
     stored in the destination's configuration, or in the OS keyring if
-    is_keyring is True. The backup history is kept in the destination unless
-    is_history_in_home is True. The password is returned, or None if
-    is_unprotected_key is True. The key location is also returned.
+    is_keyring is True. If is_no_encryption is True, the backup is not
+    encrypted and there is no key. The backup history is kept in the
+    destination unless is_history_in_home is True. The password is returned, or
+    None if is_unprotected_key or is_no_encryption is True. The key location is
+    also returned, or None if is_no_encryption is True.
     """
     name_problem = get_new_storage_def_name_problem(
         storage_location_path=storage_location_path,
@@ -325,6 +337,16 @@ def create_local_filesystem_storage_def(
     print(f"Created storage definition {storage_def_name} for {storage_location_path}")
     if not is_history_in_home:
         set_backup_history_in_destination(storage_atbu_cfg=storage_atbu_cfg)
+
+    if is_no_encryption:
+        print(f"Saving {storage_atbu_cfg.path}")
+        storage_atbu_cfg.save_config_file()
+        print(f"{storage_atbu_cfg.path} has been saved.")
+        logging.warning(
+            f"WARNING: The backup is not encrypted. Anyone who can read the "
+            f"destination can read the backed up files."
+        )
+        return storage_atbu_cfg, storage_def_name, storage_def, None, None
 
     password = None
     if not is_unprotected_key:
@@ -425,6 +447,7 @@ def handle_new_local_filesystem_storage_def(
     is_unprotected_key: bool = False,
     is_keyring: bool = False,
     is_history_in_home: bool = False,
+    is_no_encryption: bool = False,
 ) -> tuple[AtbuConfig, str, dict, CredentialByteArray, str]:
 
     if not storage_location:
@@ -445,6 +468,7 @@ def handle_new_local_filesystem_storage_def(
         is_unprotected_key=is_unprotected_key,
         is_keyring=is_keyring,
         is_history_in_home=is_history_in_home,
+        is_no_encryption=is_no_encryption,
     )
 
     return atbu_cfg_to_use, storage_def_name, storage_def, password, key_location
@@ -541,6 +565,7 @@ def handle_backup(args):
             is_unprotected_key=args.unprotected_key,
             is_keyring=args.keyring,
             is_history_in_home=args.history_in_home,
+            is_no_encryption=args.no_encryption,
         )
 
     backup_process_lock = atbu_cfg_to_use.access_process_lock()

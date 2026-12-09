@@ -871,6 +871,15 @@ your home directory's configuration folder, with a copy in the destination. By d
 local destination keeps its backup history only in the destination.
 """,
     )
+    parser_backup.add_argument(
+        "--no-encryption",
+        action="store_true",
+        default=False,
+        help="""When creating a new local backup destination, do not encrypt the backup. No
+encryption key or password is used. Anyone who can read the destination can read the backed up
+files. Cannot be used with --prompt, --unprotected-key or --keyring.
+""",
+    )
     parser_backup.set_defaults(func=handle_backup)
 
     #
