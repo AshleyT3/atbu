@@ -1950,7 +1950,7 @@ class Backup:
         self._backup_type = backup_type
         self._deduplication_option = deduplication_option
         self._compression_settings = compression_settings
-        self._temp_dir = tempfile.mkdtemp(prefix="atbu_bktmp_")
+        self._temp_dir = None  # Created below, see the compression stage.
         self._sneaky_corruption_detection = sneaky_corruption_detection
         self._source_files = source_file_info_list
         self._object_name_hash_salt = os.urandom(32)
@@ -2034,6 +2034,10 @@ class Backup:
         )
         if self.is_dryrun:
             logging.info(f"*** Dry run, will not perform compression or backup work.")
+        # Created after the steps above that can refuse the backup (such as
+        # loading the history), because shutdown(), which removes it, runs only
+        # once the Backup is created.
+        self._temp_dir = tempfile.mkdtemp(prefix="atbu_bktmp_")
         self._compression_stage = CompressionPipelineStage(
             compression_settings=self._compression_settings,
             backup_temp_dir=self._temp_dir,
