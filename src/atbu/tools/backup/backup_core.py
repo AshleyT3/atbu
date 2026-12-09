@@ -367,7 +367,7 @@ def _ignore_ctrl_c():
     terminal's process group (on Linux/macOS). If the subprocesses were interrupted,
     the worker pool and shared state would stop working before the main process could
     finish the files in progress and record what was backed up. The main process alone
-    handles Ctrl+C (see Backup._on_ctrl_c).
+    handles Ctrl+C (see CtrlCStopRequest).
     """
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
@@ -1210,32 +1210,51 @@ class BackupAnomaly(Anomaly):
 
 
 class CtrlCStopRequest:
-    """Ctrl+C handling while files are restored or verified, used with the
-    subprocesses ignoring Ctrl+C (see _backup_subprocess_init). The first Ctrl+C
-    asks to stop starting new files (see is_stop_requested). Files already in
-    progress finish (at most a few), so none is left incomplete.
+    """Ctrl+C handling while files are backed up, restored or verified, used
+    with the subprocesses ignoring Ctrl+C (see _backup_subprocess_init). The
+    first Ctrl+C asks to stop starting new files (see is_stop_requested). Files
+    already in progress finish (at most a few), so none is left incomplete.
 
     A third Ctrl+C stops atbu without waiting, in case something is stuck.
 
+    Used as a context manager, or with install() and uninstall() where the
+    handler's span does not fit one block.
+
     Args:
         operation_name (str): The operation, used in messages, i.e., "restore".
+        waiting_for (str): What a stop waits for, used in messages.
+        no_wait_risk (str): What a stop without waiting can leave, used in
+            messages.
     """
 
-    def __init__(self, operation_name: str):
+    def __init__(
+        self,
+        operation_name: str,
+        waiting_for: str = "the files in progress to finish",
+        no_wait_risk: str = "files in progress may be left incomplete",
+    ):
         self.operation_name = operation_name
+        self.waiting_for = waiting_for
+        self.no_wait_risk = no_wait_risk
         self.is_stop_requested = False
         self._ctrl_c_count = 0
         self._prior_ctrl_c_handler = None
 
     def __enter__(self):
-        # Signal handlers can only be set from the main thread.
-        if threading.current_thread() is threading.main_thread():
-            self._prior_ctrl_c_handler = signal.signal(signal.SIGINT, self._on_ctrl_c)
+        self.install()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self._restore_ctrl_c_handler()
+        self.uninstall()
         return False
+
+    def install(self):
+        # Signal handlers can only be set from the main thread.
+        if threading.current_thread() is threading.main_thread():
+            self._prior_ctrl_c_handler = signal.signal(signal.SIGINT, self._on_ctrl_c)
+
+    def uninstall(self):
+        self._restore_ctrl_c_handler()
 
     def _on_ctrl_c(self, signum, frame):  # pylint: disable=unused-argument
         self._ctrl_c_count += 1
@@ -1247,9 +1266,8 @@ class CtrlCStopRequest:
             )
         elif self._ctrl_c_count == 2:
             logging.warning(
-                f"Ctrl+C: still stopping, waiting for the files in progress to finish. "
-                f"Press Ctrl+C again to stop without waiting (files in progress may be "
-                f"left incomplete)."
+                f"Ctrl+C: still stopping, waiting for {self.waiting_for}. "
+                f"Press Ctrl+C again to stop without waiting ({self.no_wait_risk})."
             )
         else:
             logging.warning(f"Ctrl+C: stopping without waiting...")
@@ -2058,9 +2076,14 @@ class Backup:
         )
         self._is_used = False
         self._pending_backups = set[Future]()
-        self._is_stop_requested = False
-        self._ctrl_c_count = 0
-        self._prior_ctrl_c_handler = None
+        # Installed once the files to back up are prepared (see _backup_files).
+        self._ctrl_c = CtrlCStopRequest(
+            operation_name="backup",
+            waiting_for=(
+                "the files in progress to finish and the backup history to be saved"
+            ),
+            no_wait_risk="files in progress may not be recorded",
+        )
 
     def shutdown(self):
         if self._subprocess_pipeline is not None:
@@ -2518,7 +2541,7 @@ class Backup:
                 fs=self._pending_backups,
                 max_allowed_pending=get_max_simultaneous_file_backups(),
             )
-            if self._is_stop_requested:
+            if self._ctrl_c.is_stop_requested:
                 logging.warning(
                     f"Backup stopped: {len(files_for_backup) - idx} of "
                     f"{len(files_for_backup)} files were not started."
@@ -2705,15 +2728,15 @@ class Backup:
                     files_for_backup = self._prepare_file_info()
                 except KeyboardInterrupt:
                     # Nothing has been backed up yet, so there is nothing to record.
-                    self._is_stop_requested = True
+                    self._ctrl_c.is_stop_requested = True
                     files_for_backup = []
                     logging.warning(
                         f"Ctrl+C: the backup was stopped before any files were backed up."
                     )
                 # From here on, Ctrl+C asks the backup to stop rather than raising
                 # KeyboardInterrupt, which could interrupt recording a completed file.
-                self._install_ctrl_c_handler()
-                if not self._is_stop_requested:
+                self._ctrl_c.install()
+                if not self._ctrl_c.is_stop_requested:
                     if not self.is_dryrun:
                         self._delete_incomplete_backup_files()
                     is_any_file_scheduled = len(files_for_backup) > 0
@@ -2724,7 +2747,7 @@ class Backup:
                 # Record file operations that completed but have not been collected
                 # yet, such as when an exception ends the backup early.
                 self._collect_completed_backups()
-                if self._is_stop_requested:
+                if self._ctrl_c.is_stop_requested:
                     self.anomalies.append(
                         BackupAnomaly(
                             kind=ANOMALY_KIND_CANCELLED,
@@ -2734,7 +2757,7 @@ class Backup:
                             ),
                         )
                     )
-                if self._is_stop_requested and not is_any_file_scheduled:
+                if self._ctrl_c.is_stop_requested and not is_any_file_scheduled:
                     logging.info(f"No files were backed up, no backup history saved.")
                 elif self.final_results.all_file_info is not None:
                     self.save_final_revision()
@@ -2758,44 +2781,7 @@ class Backup:
             self.backup_end_perfsec = time.perf_counter()
             self._subprocess_pipeline.shutdown()
             self.anomalies.extend(self._subprocess_pipeline.anomalies)
-            self._restore_ctrl_c_handler()
-
-    def _on_ctrl_c(self, signum, frame):  # pylint: disable=unused-argument
-        """Ctrl+C handler used while files are being backed up and recorded. It asks
-        the backup to stop starting new files. Files already in progress finish (at
-        most a few), then everything backed up is recorded.
-
-        A third Ctrl+C stops atbu without waiting, in case something is stuck.
-        """
-        self._ctrl_c_count += 1
-        if self._ctrl_c_count == 1:
-            self._is_stop_requested = True
-            logging.warning(
-                f"Ctrl+C: stopping the backup after the files in progress finish..."
-            )
-        elif self._ctrl_c_count == 2:
-            logging.warning(
-                f"Ctrl+C: still stopping, waiting for the files in progress to finish "
-                f"and the backup history to be saved. Press Ctrl+C again to stop "
-                f"without waiting (files in progress may not be recorded)."
-            )
-        else:
-            logging.warning(f"Ctrl+C: stopping without waiting...")
-            # Further Ctrl+C presses get the usual Python behavior.
-            self._restore_ctrl_c_handler()
-            raise KeyboardInterrupt()
-
-    def _install_ctrl_c_handler(self):
-        # Signal handlers can only be set from the main thread.
-        if threading.current_thread() is not threading.main_thread():
-            return
-        self._prior_ctrl_c_handler = signal.signal(signal.SIGINT, self._on_ctrl_c)
-
-    def _restore_ctrl_c_handler(self):
-        if self._prior_ctrl_c_handler is None:
-            return
-        signal.signal(signal.SIGINT, self._prior_ctrl_c_handler)
-        self._prior_ctrl_c_handler = None
+            self._ctrl_c.uninstall()
 
     def _collect_completed_backups(self):
         self.extend_final_results(
