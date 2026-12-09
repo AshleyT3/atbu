@@ -33,7 +33,7 @@ from atbu.tools.backup.backup_selections import (
 from atbu.tools.backup.restore import RestoreFile
 from atbu.tools.backup.verify import VerifyFile
 
-from .test_local_dest_setup import _isolate_home
+from ..setup.test_local_dest_setup import _isolate_home
 
 TEST_FILE_NAME = "test-file.bin"
 TEST_CHUNK_SIZE = 64 * 1024

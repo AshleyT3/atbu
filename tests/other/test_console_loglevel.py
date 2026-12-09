@@ -22,7 +22,7 @@ from pytest import ExitCode, Pytester
 from atbu.tools.backup.command_line import get_console_loglevel
 from atbu.tools.backup.constants import ATBU_PERSIST_TYPE_PER_DIR
 
-from .common_helpers import run_atbu
+from ..common_helpers import run_atbu
 
 
 @pytest.mark.parametrize(

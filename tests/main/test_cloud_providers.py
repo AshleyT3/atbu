@@ -63,7 +63,7 @@ from atbu.tools.backup.config import AtbuConfig
 from atbu.tools.backup.storage_interface.base import StorageInterfaceFactory
 
 # pylint: disable=unused-import
-from .cloud_secrets import (
+from ..cloud_secrets import (
     AWS_STORAGE_ACCESSKEY,
     AWS_STORAGE_SECRET,
     AZSDK_AZURE_BLOB_STORAGE_SECRET,
@@ -77,7 +77,7 @@ from .cloud_secrets import (
     GOOGLE_STORAGE_SERVICE_ACCOUNT_PROJECT_ID,
 )
 
-from .common_helpers import (
+from ..common_helpers import (
     create_test_data_directory_minimal_vary,
     establish_random_seed,
     create_test_data_directory_basic,
