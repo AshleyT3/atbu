@@ -72,17 +72,30 @@ def get_file_type(path):
 _DBAPI_INSTANCES = threading.local()
 
 
+def _get_db_api_key(db_file_path) -> str:
+    return os.path.normcase(os.path.abspath(str(db_file_path)))
+
+
 def get_db_api(db_file_path) -> DbAppApi:
     # One open database per backup information file, for each thread. One
     # command can read more than one, such as a restore from two destinations.
     if not hasattr(_DBAPI_INSTANCES, "db_apis"):
         _DBAPI_INSTANCES.db_apis = dict[str, DbAppApi]()
-    db_key = os.path.normcase(os.path.abspath(str(db_file_path)))
+    db_key = _get_db_api_key(db_file_path)
     db_api = _DBAPI_INSTANCES.db_apis.get(db_key)
     if db_api is None:
         db_api = DbAppApi.open_db(db_file_path=db_file_path)
         _DBAPI_INSTANCES.db_apis[db_key] = db_api
     return db_api
+
+
+def close_db_api_for_file(db_file_path):
+    """Close the database opened by get_db_api for this file and thread, if any."""
+    if not hasattr(_DBAPI_INSTANCES, "db_apis"):
+        return
+    db_api = _DBAPI_INSTANCES.db_apis.pop(_get_db_api_key(db_file_path), None)
+    if db_api is not None:
+        db_api.close()
 
 
 def close_db_api():
@@ -677,6 +690,20 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
                 backup_info_dir=backup_info_dir,
             )
             bid._open_db_persistent(db_file_path=backup_database_file_path)
+            # The backup name stored in the database must be the name the file
+            # is known by, else lookups and saves use the wrong name.
+            if bid.backup_base_name != backup_base_name:
+                close_db_api_for_file(db_file_path=backup_database_file_path)
+                raise BackupInformationError(
+                    f"The backup name stored in the backup information file does "
+                    f"not match the name expected from the file name. The stored "
+                    f"name:\n"
+                    f"{bid.backup_base_name}\n"
+                    f"The expected name:\n"
+                    f"{backup_base_name}\n"
+                    f"The file:\n"
+                    f"{backup_database_file_path}"
+                )
             bid.loaded_backup_db_file_path = backup_database_file_path
             return bid
         else:

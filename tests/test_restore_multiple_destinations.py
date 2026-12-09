@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 r"""A restore or verify naming two destinations uses each destination's own
-backup information. Backup information is read from the file that was opened,
-even when the backup name stored in it differs from the file name.
+backup information. A backup information file whose stored backup name differs
+from its file name is refused.
 """
 
 import os
@@ -21,7 +21,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import pytest
+
 from atbu.tools.backup.backup_dao import BackupInformationDatabase, close_db_api
+from atbu.tools.backup.exception import BackupInformationError
 
 
 def _run_atbu(env: dict, args: list) -> tuple[int, str]:
@@ -83,7 +86,7 @@ def test_restore_and_verify_two_destinations(tmp_path: Path):
     assert returncode == 0, output
 
 
-def test_backup_information_file_with_another_name(tmp_path: Path):
+def test_backup_information_file_with_another_name_is_refused(tmp_path: Path):
     home_dir = tmp_path / "home"
     home_dir.mkdir()
     env = dict(os.environ)
@@ -103,19 +106,23 @@ def test_backup_information_file_with_another_name(tmp_path: Path):
     # inside is the original one.
     renamed_info_dir = tmp_path / "test-renamed-info"
     renamed_info_dir.mkdir()
+    renamed_info_path = renamed_info_dir / "test-dest-new-name.atbuinf"
     shutil.copy2(
         dest_dir / ".atbu" / "atbu-backup-info" / "test-dest-original-name.atbuinf",
-        renamed_info_dir / "test-dest-new-name.atbuinf",
+        renamed_info_path,
     )
 
     try:
-        backup_history = BackupInformationDatabase.load(
-            backup_base_name="test-dest-new-name",
-            backup_info_dir=renamed_info_dir,
-        )
-        sbi = backup_history.get_specific_backups()[0]
-        fi_list = sbi.get_bfi_matching_fnpat(normcase_pattern="*")
+        with pytest.raises(BackupInformationError) as exc_info:
+            BackupInformationDatabase.load(
+                backup_base_name="test-dest-new-name",
+                backup_info_dir=renamed_info_dir,
+            )
+        # The refused file is not left open.
+        renamed_info_path.unlink()
     finally:
         close_db_api()
 
-    assert [Path(fi.path).name for fi in fi_list] == ["test-file.txt"]
+    assert "does not match the name expected" in str(exc_info.value)
+    assert "\ntest-dest-original-name\n" in str(exc_info.value)
+    assert "\ntest-dest-new-name\n" in str(exc_info.value)
