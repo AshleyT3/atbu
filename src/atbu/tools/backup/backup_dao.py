@@ -288,11 +288,15 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         self,
         backup_base_name: str = None,
         backup_info_dir: Union[str, Path] = None,
+        storage_def_id: str = None,
     ):
         super().__init__(
             backup_base_name=backup_base_name,
             backup_info_dir=backup_info_dir,
         )
+        # The ID of the storage definition (destination) the backup information
+        # belongs to. None if not stored yet (see claim_storage_def_id).
+        self.storage_def_id = storage_def_id
         self.loaded_backup_db_file_path = None
         # The file opened by _open_db_persistent. Queries use it rather than
         # primary_db_full_path, which is built from the backup name stored in
@@ -570,6 +574,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
             db_file_path,
             self.backup_base_name,
             overwrite=overwrite,
+            storage_def_id=self.storage_def_id,
         ) as db_api:
             for sbi in self.get_specific_backups(descending=False):
                 self._insert_sbi_into_db(
@@ -588,6 +593,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         self.all_backup_info[CONFIG_VALUE_NAME_VERSION] = db_ver
 
         _, self.backup_base_name = db_api.get_backups_root()
+        self.storage_def_id = db_api.get_storage_def_id()
 
         # Currently only one backup config per DB.
         # Remove anything present, replace it with this DB's backup config.
@@ -605,6 +611,20 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         db_api = get_db_api(db_file_path=db_file_path)
         self._persistent_db_file_path = Path(db_file_path)
         self._load_backup_info_from_db(db_api=db_api, db_file_path=db_file_path)
+
+    def claim_storage_def_id(self, storage_def_id: str):
+        """Store the storage definition ID if none is stored yet, such as in
+        backup information created before IDs were stored.
+        """
+        if self.storage_def_id is not None or not storage_def_id:
+            return
+        logging.info(
+            f"Storing the destination ID in the backup information: {storage_def_id}"
+        )
+        get_db_api(db_file_path=self._persistent_db_file_path).set_storage_def_id(
+            storage_def_id=storage_def_id
+        )
+        self.storage_def_id = storage_def_id
 
     def save(
         self,
@@ -662,7 +682,12 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         backup_info_dir: Union[str, Path] = None,
         backup_database_file_path: Union[str, Path] = None,
         create_if_not_exist: bool = False,
+        storage_def_id: str = None,
     ) -> "BackupInformationDatabase":
+        """Load the backup information. If storage_def_id is given, a new
+        database stores it, and an existing database storing another ID is
+        refused: it belongs to another destination with the same name.
+        """
 
         backup_database_file_path, backup_base_name, backup_info_dir = (
             BackupInformationDatabase._resolve_backup_names_dirs(
@@ -687,6 +712,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
             bid = BackupInformationDatabase(
                 backup_base_name=backup_base_name,
                 backup_info_dir=backup_info_dir,
+                storage_def_id=storage_def_id,
             )
             bid.save(
                 dest_backup_info_dir=backup_info_dir,
@@ -713,6 +739,22 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
                     f"{bid.backup_base_name}\n"
                     f"The expected name:\n"
                     f"{backup_base_name}\n"
+                    f"The file:\n"
+                    f"{backup_database_file_path}"
+                )
+            if (
+                storage_def_id
+                and bid.storage_def_id is not None
+                and bid.storage_def_id != storage_def_id
+            ):
+                close_db_api_for_file(db_file_path=backup_database_file_path)
+                raise BackupInformationError(
+                    f"The backup information belongs to another destination "
+                    f"with the same name. The destination ID stored in the "
+                    f"backup information:\n"
+                    f"{bid.storage_def_id}\n"
+                    f"This destination's ID:\n"
+                    f"{storage_def_id}\n"
                     f"The file:\n"
                     f"{backup_database_file_path}"
                 )

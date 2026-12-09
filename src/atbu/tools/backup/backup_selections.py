@@ -257,6 +257,7 @@ def get_specific_backup_selections(
                     backup_info_dir=si.backup_info_dir,
                     backup_database_file_path=None,
                     create_if_not_exist=True,
+                    storage_def_id=si.storage_def.storage_def_id,
                 )
             # For each specific backup, from newest to oldest...
             for sbi in backup_history.get_specific_backups():

@@ -43,7 +43,9 @@ from .global_hasher import GlobalHasherDefinitions
 
 class DbQueryStrings:
 
-    backups_insert_qry = "INSERT INTO backups (backup_db_id, name) VALUES (?, ?)"
+    backups_insert_qry = (
+        "INSERT INTO backups (backup_db_id, name, storage_def_id) VALUES (?, ?, ?)"
+    )
 
     sbi_select_qry1 = """
 SELECT name, backup_start_time_utc 
@@ -542,6 +544,12 @@ def schema_setup_v0_04(db: DbInterface):
         )
 
 
+def schema_setup_v0_05(db: DbInterface):
+    # The ID of the storage definition (destination) the backup information
+    # belongs to. NULL until the next backup to that destination stores it.
+    db.execute("ALTER TABLE backups ADD COLUMN storage_def_id TEXT;")
+
+
 @dataclass
 class DbSchemaSetupStep:
     version: str
@@ -572,7 +580,8 @@ CREATE TRIGGER IF NOT EXISTS create_backup_file_info_trigger BEFORE INSERT ON ba
 """,
         ),
         DbSchemaSetupStep(version="0.03", step_work=schema_setup_v0_03),
-        DbSchemaSetupStep(version=VERSION, step_work=schema_setup_v0_04),
+        DbSchemaSetupStep(version="0.04", step_work=schema_setup_v0_04),
+        DbSchemaSetupStep(version=VERSION, step_work=schema_setup_v0_05),
     ]
 
     def __init__(self):
@@ -847,15 +856,35 @@ class DbAppApi:
     @lru_cache
     def get_backups_root(self) -> tuple[int, str]:
         db_root_id, db_name, db_ver = self.get_backup_db_root()
-        c = self.db.execute("SELECT * FROM backups WHERE backup_db_id=?", (db_root_id,))
+        c = self.db.execute(
+            "SELECT id, name FROM backups WHERE backup_db_id=?", (db_root_id,)
+        )
         l = c.fetchall()
         if len(l) != 1:
             raise ValueError(
                 f"backups should only have a single row for backup_db_id={db_root_id}."
             )
         r = l[0]
-        backups_root_id, _, backups_root_name = r
+        backups_root_id, backups_root_name = r
         return backups_root_id, backups_root_name
+
+    def get_storage_def_id(self) -> str:
+        """The ID of the storage definition the backup belongs to, or None if
+        not stored yet.
+        """
+        backups_root_id, _ = self.get_backups_root()
+        c = self.db.execute(
+            "SELECT storage_def_id FROM backups WHERE id=?", (backups_root_id,)
+        )
+        return c.fetchone()[0]
+
+    def set_storage_def_id(self, storage_def_id: str):
+        backups_root_id, _ = self.get_backups_root()
+        self.db.execute(
+            "UPDATE backups SET storage_def_id=? WHERE id=?",
+            (storage_def_id, backups_root_id),
+        )
+        self.db.commit()
 
     @lru_cache
     def get_specific_backup_info(
@@ -1377,14 +1406,14 @@ class DbAppApi:
 
         return backup_file_info_id
 
-    def _create_new_db(self, backup_base_name):
+    def _create_new_db(self, backup_base_name, storage_def_id: str = None):
         DbSchema.upgrade_db(db=self.db, is_first_time_init=True)
         row_count, db_root_id, db_name, db_ver = (
             DbCommonOperations.get_backup_db_root_info(self.db)
         )
         c = self.db.execute(
             DbQueryStrings.backups_insert_qry,
-            (db_root_id, backup_base_name),
+            (db_root_id, backup_base_name, storage_def_id),
         )
         self.db.commit()
 
@@ -1447,6 +1476,7 @@ class DbAppApi:
         new_db_file_path: Union[str, Path],
         backup_base_name: str,
         overwrite: bool = False,
+        storage_def_id: str = None,
     ) -> "DbAppApi":
         if os.path.exists(new_db_file_path):
             if not overwrite:
@@ -1457,7 +1487,9 @@ class DbAppApi:
         try:
             db_api = None
             db_api = DbAppApi.create_api(str(new_db_file_path))
-            db_api._create_new_db(backup_base_name=backup_base_name)
+            db_api._create_new_db(
+                backup_base_name=backup_base_name, storage_def_id=storage_def_id
+            )
             return db_api
         except:
             if db_api:

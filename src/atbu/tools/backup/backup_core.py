@@ -177,8 +177,10 @@ class StorageDefinition:
         encryption_key: CredentialByteArray = None,
         storage_persisted_encryption_IV: bool = True,
         storage_persisted_backup_info: bool = True,
+        storage_def_id: str = None,
     ):
         self._storage_def_name = storage_def_name
+        self._storage_def_id = storage_def_id
         self.driver_factory = driver_factory
         self.encryption_key = encryption_key
         self.storage_persisted_encryption_IV = storage_persisted_encryption_IV
@@ -256,6 +258,7 @@ class StorageDefinition:
             container_name=storage_def_dict[CONFIG_VALUE_NAME_CONTAINER],
             encryption_key=encryption_key,
             storage_persisted_encryption_IV=storage_persisted_encryption_IV,
+            storage_def_id=storage_def_dict.get(CONFIG_VALUE_NAME_STORAGE_DEF_UNIQUE_ID),
         )
         return storage_def
 
@@ -284,6 +287,10 @@ class StorageDefinition:
     @property
     def storage_def_name(self):
         return self._storage_def_name
+
+    @property
+    def storage_def_id(self) -> str:
+        return self._storage_def_id
 
     @property
     def is_encryption_used(self):
@@ -1958,6 +1965,12 @@ class Backup:
             backup_info_dir=self.primary_backup_info_dir,
             backup_database_file_path=None,
             create_if_not_exist=True,
+            storage_def_id=self.storage_def.storage_def_id,
+        )
+        # History created before destination IDs were stored gets this one, so
+        # another destination with the same name is refused from now on.
+        self._backup_history.claim_storage_def_id(
+            storage_def_id=self.storage_def.storage_def_id
         )
         logging.info(f"Backup history loaded.")
 
