@@ -232,7 +232,7 @@ class LocationAction(argparse.Action):
 #
 # Common help strings used by argparse configuration further below.
 #
-storage_def_specifier_help = """
+storage_def_specifier_help = f"""
 <storage-def-specifier>:
     <storage-def-specifier> is at least a storage specifier, possibly followed by backup and file selectors.
     For the case of a backup, it is simply a storage specifier. For the case of restore, verify and some list
@@ -254,14 +254,15 @@ storage_def_specifier_help = """
         backup:<backup_specifier>
             where
                 * <backup_specifier> can be 'last' to indicate the most recent backup.
-                * <backup_specifier> can be a glob-like selector such as '*20220509-142129*'.
+                * <backup_specifier> can be a wildcard pattern such as '*20220509-142129*'.
             Examples:
                 - backup:last is the most recent backup.
                 - backup:MyBackup-20220509-142129 is a specific backup of MyBackup from May 9, 2022 at 14:21:29.
                 - backup:MyBackup-2022* are all backups to MyBackup in the year 2022.
         files:<file_specifier>
             where
-                * <file_specifier> is essentially a glob-like pattern indicating files to select.
+                * <file_specifier> is a wildcard pattern matched against each file's full path
+                  when it was backed up. See '{ATBU_PROGRAM_NAME} help patterns'.
             Examples:
                 - files:* will select all files.
                 - files:*.txt will select all files ending with ".txt"
@@ -469,9 +470,47 @@ recovery. These backup copies of the *{BACKUP_INFO_EXTENSION} files are unrelate
 at the client which is the primary subject of the above documentation.
 """
 
+wildcard_patterns_help = f"""
+Wildcard patterns
+=================
+{ATBU_PROGRAM_NAME} selects and excludes files using wildcard patterns matched against each file's
+full path. These are not standard glob patterns: a wildcard can match across folders.
+
+    *   Matches any characters, including folder separators. ** is the same as *, except as
+        described for backup sources below.
+    ?   Matches any one character.
+
+On Windows, matching ignores case.
+
+Backup sources ({ATBU_PROGRAM_NAME} backup <source> ...)
+    A folder without a wildcard backs up everything in it, including its subfolders.
+    A pattern without ** searches only the folder before the first wildcard, not its subfolders.
+    A pattern with ** anywhere also searches the subfolders.
+    Examples:
+        c:\\MySource\\*.txt      .txt files directly in c:\\MySource.
+        c:\\MySource\\**.txt     .txt files in c:\\MySource and all its subfolders.
+        c:\\MySource\\**\\*.txt   .txt files in the subfolders of c:\\MySource only: the \\ after **
+                               requires at least one subfolder.
+
+Exclusions ({ATBU_PROGRAM_NAME} backup ... --exclude <pattern> ...)
+    A file whose full path matches any exclude pattern is not backed up.
+    Examples:
+        *\\.venv\\*      Every file in a .venv folder, at any depth.
+        *.exe          Every .exe file.
+
+Restore and verify file selections (files:<pattern>)
+    Matched against each file's full path when it was backed up. A selection without a
+    wildcard must be that full path exactly.
+    Examples:
+        files:*              All files.
+        files:*.txt          Every .txt file.
+        files:*\\photos\\*     Every file in a photos folder, at any depth.
+"""
+
 extra_help_subjects = {
     "specifiers": storage_def_specifier_help,
     "backup-info": backup_information_switch_help,
+    "patterns": wildcard_patterns_help,
 }
 
 console_formatter = logging.Formatter("%(asctime)-15s %(threadName)s %(message)s")
@@ -752,7 +791,9 @@ Example usage:
         metavar="source-dirs",
         type=str,
         nargs="+",
-        help=f"""One more locations to backup.""",
+        help=f"""One or more locations to back up: folders, files, or wildcard patterns. A pattern
+without ** searches only one folder; with ** it also searches subfolders. See
+'{ATBU_PROGRAM_NAME} help patterns'.""",
     )
     parser_backup.add_argument(
         "dest_storage_specifier",
@@ -798,8 +839,10 @@ given the designated deduplication method. With --incremental-hybrid, the defaul
         "--exclude",
         default=[],
         nargs="+",
-        help=f"""Specify one or more glob-like patterns that, if any are matched to a file's path,
-the file will not be included in the backup.
+        help=f"""Specify one or more wildcard patterns. A file whose full path matches any of
+them is not backed up. * matches any characters, including folder separators, so
+*\\.venv\\* excludes every .venv folder, and *.exe every .exe file.
+See '{ATBU_PROGRAM_NAME} help patterns'.
 """,
     )
     parser_backup.add_argument(
@@ -1398,8 +1441,9 @@ Examples:
         "source_files_dir",
         metavar="source-files-dir",
         type=str,
-        help=f"""The source directory with optional glob-like pattern specifying the files to decrypt.
-If no glob pattern is present, ** is used to select all files. Regardless of the files
+        help=f"""The source directory with an optional wildcard pattern specifying the files to
+decrypt (see '{ATBU_PROGRAM_NAME} help patterns'). If there is no wildcard, ** is used to select
+all files. Regardless of the files
 found, only those files ending with either {ATBU_FILE_BACKUP_EXTENSION_ENCRYPTED} or {ATBU_FILE_BACKUP_EXTENSION} are considered.""",
     )
     parser_decrypt.add_argument(
@@ -1861,6 +1905,7 @@ it performed. This 'undo' command can be used to revert (undo) the move operatio
         nargs=1,
         help=f"""The subject to get detailed help on:
     '{ATBU_PROGRAM_NAME} help specifiers' - get detailed help on storage definition specifiers used by backup/restore commands.
+    '{ATBU_PROGRAM_NAME} help patterns' - get detailed help on wildcard patterns used to select and exclude files.
 """,
     )
 
