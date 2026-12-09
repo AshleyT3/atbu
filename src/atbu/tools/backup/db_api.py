@@ -27,7 +27,10 @@ from time import perf_counter
 from typing import Any, Callable, Union
 from pathlib import Path
 
-from atbu.tools.backup.exception import BackupDatabaseSchemaError
+from atbu.tools.backup.exception import (
+    BackupDatabaseSchemaError,
+    BackupInformationError,
+)
 from atbu.common.util_helpers import (
     is_platform_path_case_sensitive,
     create_numbered_backup_of_file,
@@ -1384,6 +1387,60 @@ class DbAppApi:
             (db_root_id, backup_base_name),
         )
         self.db.commit()
+
+    def rename_backup(self, new_backup_base_name: str) -> str:
+        """Rename the backup, and the backup name at the start of each specific
+        backup name, keeping each specific backup's -YYYYMMDD-HHMMSS. Done in
+        one transaction: on any error, nothing is changed. Returns the original
+        backup name.
+        """
+        if not new_backup_base_name:
+            raise ValueError("A new backup name is required.")
+        try:
+            backups_rows = self.db.execute("SELECT id, name FROM backups").fetchall()
+            if len(backups_rows) != 1:
+                raise BackupInformationError(
+                    f"The backup information must have exactly one backup, "
+                    f"but has {len(backups_rows)}."
+                )
+            backups_id, old_backup_base_name = backups_rows[0]
+            if old_backup_base_name == new_backup_base_name:
+                return old_backup_base_name
+            re_specific_backup_name = re.compile(
+                rf"{re.escape(old_backup_base_name)}(-\d{{8}}-\d{{6}})"
+            )
+            new_specific_backup_names: list[tuple[str, int]] = []
+            sb_rows = self.db.execute(
+                "SELECT id, backups_id, name FROM specific_backups"
+            ).fetchall()
+            for sb_id, sb_backups_id, sb_name in sb_rows:
+                m = re_specific_backup_name.fullmatch(sb_name)
+                if sb_backups_id != backups_id or not m:
+                    raise BackupInformationError(
+                        f"A specific backup does not belong to the backup, or its "
+                        f"name is not the backup name followed by a timestamp. "
+                        f"The backup name:\n"
+                        f"{old_backup_base_name}\n"
+                        f"The specific backup name:\n"
+                        f"{sb_name}"
+                    )
+                new_specific_backup_names.append(
+                    (f"{new_backup_base_name}{m.groups()[0]}", sb_id)
+                )
+            self.db.execute(
+                "UPDATE backups SET name=? WHERE id=?",
+                (new_backup_base_name, backups_id),
+            )
+            for new_sb_name, sb_id in new_specific_backup_names:
+                self.db.execute(
+                    "UPDATE specific_backups SET name=? WHERE id=?",
+                    (new_sb_name, sb_id),
+                )
+            self.db.commit()
+            return old_backup_base_name
+        except:
+            self.db.rollback()
+            raise
 
     @staticmethod
     def create_new_db(

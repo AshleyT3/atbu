@@ -63,6 +63,7 @@ from .backup_core import (
     run_operation_stage,
     sort_backup_info_filename_list,
 )
+from .backup_dao import rename_backup_information
 
 
 def handle_restore_backup_info(
@@ -101,6 +102,7 @@ listed above. If you are uncertain, you may want to backup those files before pr
             return
 
     sp: MultiprocessingPipeline = None
+    recovered_backup_info: list[str] = []
     try:
         # The temp directory is on the same drive as backup_info_dir, so that
         # each restored file can be moved into place (see RestoreFile).
@@ -187,6 +189,7 @@ listed above. If you are uncertain, you may want to backup those files before pr
                 )
                 if fi is not None and fi.is_successful:
                     logging.info(f"Successfully restored {fi.path}")
+                    recovered_backup_info.append(fi.restore_path_override)
     except Exception as ex:
         msg = f"Unhandled exception: {exc_to_string(ex)}"
         logging.error(msg)
@@ -201,6 +204,20 @@ listed above. If you are uncertain, you may want to backup those files before pr
         if sp is not None:
             sp.shutdown()
             anomalies.extend(sp.anomalies)
+    # The backup information may have been stored under another storage
+    # definition name, such as before an import under a new name. Each file's
+    # stored backup name must match the name the file is now known by.
+    for backup_info_path in recovered_backup_info:
+        old_backup_base_name = rename_backup_information(
+            db_file_path=backup_info_path,
+            new_backup_base_name=storage_def_name,
+        )
+        if old_backup_base_name != storage_def_name:
+            logging.info(
+                f"Renamed the backup from '{old_backup_base_name}' "
+                f"to '{storage_def_name}':"
+            )
+            logging.info(f"  {backup_info_path}")
     existing_backup_info_pat = (
         backup_info_dir / f"{storage_def_name}*{BACKUP_INFO_EXTENSION}"
     )

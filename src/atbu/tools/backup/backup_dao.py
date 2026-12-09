@@ -116,6 +116,18 @@ def close_db_api():
         raise first_ex
 
 
+def rename_backup_information(
+    db_file_path: Union[str, Path], new_backup_base_name: str
+) -> str:
+    """Rename the backup stored in a backup information file, so it matches a
+    new file name (see DbAppApi.rename_backup). Returns the original name.
+    """
+    # Close any database open for this file, so none holds the original name.
+    close_db_api_for_file(db_file_path=db_file_path)
+    with DbAppApi.open_db(db_file_path=db_file_path) as db_api:
+        return db_api.rename_backup(new_backup_base_name=new_backup_base_name)
+
+
 def sort_backup_info_filename_list(filename_list: list[str]):
     re_match_time_stamp = re.compile(rf"(.*)-(\d{{8}}-\d{{6}}){BACKUP_INFO_EXTENSION}")
     temp_list: list[str] = []
