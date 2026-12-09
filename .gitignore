@@ -9,4 +9,5 @@ dist/
 local_only/
 _build/
 secrets.py
+cloud_secrets.py
 *.code-workspace

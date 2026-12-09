@@ -63,7 +63,7 @@ from atbu.tools.backup.config import AtbuConfig
 from atbu.tools.backup.storage_interface.base import StorageInterfaceFactory
 
 # pylint: disable=unused-import
-from .secrets import (
+from .cloud_secrets import (
     AWS_STORAGE_ACCESSKEY,
     AWS_STORAGE_SECRET,
     AZSDK_AZURE_BLOB_STORAGE_SECRET,
