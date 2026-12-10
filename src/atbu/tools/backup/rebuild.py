@@ -266,11 +266,13 @@ class RebuildHistory:
         atbu_cfg: AtbuConfig,
         storage_def_name: str,
         storage_def: StorageDefinition,
+        dest_root: Path,
     ):
         self._atbu_cfg = atbu_cfg
         self._storage_def_name = storage_def_name
         self._storage_def = storage_def
-        self._dest_root = Path(storage_def.container_name)
+        # The folder named by the user, the only one searched and changed.
+        self._dest_root = dest_root
         # (path, reason) of each backup file left out, besides read failures.
         self.left_out: list[tuple[str, str]] = []
         self.anomalies: list[BackupAnomaly] = []
@@ -519,7 +521,7 @@ def handle_rebuild_history(args):
 
     switch_to_non_queued_logging()
 
-    dest_dir: str = args.destination_folder
+    dest_dir: str = os.path.abspath(args.destination_folder)
     storage_def_config_filename: str = args.config_backup_file
     if not os.path.isdir(dest_dir):
         raise InvalidCommandLineArgument(
@@ -529,7 +531,7 @@ def handle_rebuild_history(args):
     is_import = storage_def_config_filename is not None
     atbu_cfg: AtbuConfig
     atbu_cfg, storage_def_name, _ = AtbuConfig.access_filesystem_storage_config(
-        storage_location_path=os.path.abspath(dest_dir),
+        storage_location_path=dest_dir,
         resolve_storage_def_secrets=False,
         create_if_not_exist=is_import,
         prompt_to_create=is_import and args.prompt,
@@ -550,6 +552,20 @@ def handle_rebuild_history(args):
     if not atbu_cfg.is_storage_def_exists(storage_def_name=storage_def_name):
         raise StorageDefinitionNotFoundError(
             f"The storage definition was not found: {storage_def_name}"
+        )
+    # An imported configuration can belong to another folder. Only the folder
+    # named is changed, so it must be the configuration's folder. As elsewhere,
+    # the drive can differ, such as for an external drive.
+    config_folder = atbu_cfg.get_storage_container()
+    if os.path.normcase(os.path.splitdrive(config_folder)[1]) != os.path.normcase(
+        os.path.splitdrive(dest_dir)[1]
+    ):
+        raise InvalidCommandLineArgument(
+            f"The configuration belongs to another destination folder. The "
+            f"configuration's folder:\n"
+            f"{config_folder}\n"
+            f"The folder given:\n"
+            f"{dest_dir}"
         )
 
     reinitialize_logging()
@@ -575,6 +591,7 @@ def handle_rebuild_history(args):
             atbu_cfg=atbu_cfg,
             storage_def_name=storage_def_name,
             storage_def=storage_def,
+            dest_root=Path(dest_dir),
         ).rebuild()
     if is_success:
         logging.info(f"Finished... all backup files found are in the history.")

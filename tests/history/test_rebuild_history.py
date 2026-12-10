@@ -254,3 +254,24 @@ def test_rebuild_history_no_encryption(tmp_path: Path):
     returncode, output = run_atbu(["restore", str(dest_dir), str(restore_dir)])
     assert returncode == 0, output
     assert (restore_dir / "test-file-0.txt").read_bytes() == b"test data 0"
+
+
+def test_rebuild_history_refuses_config_of_another_folder(tmp_path: Path, backed_up_dest):
+    _, dest_dir, run_atbu = backed_up_dest
+    _scramble(dest_dir)
+    backup_files = _get_backup_files(dest_dir)
+    config_path = tmp_path / "test-dest-config.json"
+    returncode, output = run_atbu(["creds", "export", str(dest_dir), str(config_path)])
+    assert returncode == 0, output
+    other_dir = tmp_path / "test-other-dest"
+    other_dir.mkdir()
+
+    returncode, output = run_atbu(
+        ["rebuild-history", str(other_dir), str(config_path), "--no-prompt"]
+    )
+
+    assert returncode != 0, output
+    assert "The configuration belongs to another destination folder." in output, output
+    # The destination the configuration belongs to is untouched.
+    assert _get_backup_files(dest_dir) == backup_files
+    assert not (dest_dir / ".atbu" / "atbu-backup-info").exists()
