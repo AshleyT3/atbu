@@ -751,10 +751,9 @@ _PREAMBLE_FIELDS = [
     ("size", lambda fi: fi.size_in_bytes),
     ("modified", lambda fi: fi.modified_time_posix),
     ("accessed", lambda fi: fi.accessed_time_posix),
+    # The path must stay last, see parse_backup_file_preamble.
     ("path", lambda fi: fi.path_without_root),
 ]
-
-_NUM_PREAMBLE_FIELDS = len(_PREAMBLE_FIELDS)
 
 
 def parse_backup_file_preamble(preamble) -> tuple[dict, int]:
@@ -771,12 +770,17 @@ def parse_backup_file_preamble(preamble) -> tuple[dict, int]:
     preamble_string_encoded: bytes = struct.unpack_from(
         f"<{preamble_size}s", preamble, 2
     )[0]
-    preamble_dict = dict(
-        kv_pair.split(sep="=", maxsplit=1)
-        for kv_pair in preamble_string_encoded.decode().split(
-            sep=",", maxsplit=_NUM_PREAMBLE_FIELDS - 1
-        )
-    )
+    # The path is always the last field and can contain commas, so it takes
+    # the rest of the preamble. Fields before it are read whatever their
+    # number, so fields can be added before the path without breaking parsing.
+    preamble_dict = {}
+    kv_pairs = preamble_string_encoded.decode().split(sep=",")
+    for idx, kv_pair in enumerate(kv_pairs):
+        name, value = kv_pair.split(sep="=", maxsplit=1)
+        if name == "path":
+            preamble_dict[name] = ",".join([value] + kv_pairs[idx + 1 :])
+            break
+        preamble_dict[name] = value
     if preamble_dict.get(_PREAMBLE_FIELD_COMPRESSION) is None:
         preamble_dict[_PREAMBLE_FIELD_COMPRESSION] = BACKUP_COMPRESSION_NONE
     return preamble_dict, total_size_with_padding
