@@ -275,10 +275,10 @@ class Verify:
                 f"VerifyFile requires sbs_list to have at least one "
                 f"SpecificBackupSelection instance."
             )
-        self._temp_dir = tempfile.mkdtemp(prefix="atbu_vertmp_")
         self.verify_selections = verify_selections
         if not isinstance(self.verify_selections[0].storage_def, StorageDefinition):
             raise ValueError(f"The storage_def must be a StorageDefinition.")
+        self._temp_dir = tempfile.mkdtemp(prefix="atbu_vertmp_")
         self._storage_def = self.verify_selections[0].storage_def
         self.selected_files: list[BackupFileInformation] = None
         self.local_compare = local_compare

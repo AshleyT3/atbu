@@ -13,6 +13,7 @@
 # limitations under the License.
 r"""A backup removes its temp folder (atbu_bktmp_*), including when the backup
 is refused at the start, such as when loading the backup history fails.
+A verify refused at the start creates no temp folder (atbu_vertmp_*).
 """
 
 import json
@@ -20,6 +21,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
+
+import pytest
+
+from atbu.tools.backup.verify import Verify
 
 
 def _run_atbu(env: dict, args: list) -> tuple[int, str]:
@@ -76,3 +82,17 @@ def test_backup_refused_at_start_removes_temp_folder(tmp_path: Path):
     assert returncode != 0, output
     assert "belongs to another destination" in output
     assert list(temp_dir.glob("atbu_bktmp_*")) == []
+
+
+class _TestSelection:
+    # Test data only: a selection whose storage_def is not a StorageDefinition.
+    storage_def = "not-a-storage-definition"
+
+
+def test_verify_refused_at_start_creates_no_temp_folder(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with pytest.raises(ValueError):
+        Verify(verify_selections=[_TestSelection()])
+    assert list(tmp_path.glob("atbu_vertmp_*")) == []
