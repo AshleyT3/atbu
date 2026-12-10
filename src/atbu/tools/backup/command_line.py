@@ -70,6 +70,7 @@ from .backup_cmdline import handle_backup
 from .restore import handle_restore, handle_decrypt
 from .verify import handle_verify
 from .recover import handle_recover
+from .rebuild import handle_rebuild_history
 from .list_items import handle_list
 from .yubikey_helpers import set_require_yubikey, setup_yubikey_infra
 from .creds_cmdline import handle_creds
@@ -1399,6 +1400,73 @@ definition or keyring entry without asking.
 """,
     )
     parser_recover.set_defaults(func=handle_recover)
+
+    #
+    # 'rebuild-history' subparser.
+    #
+    parser_rebuild_history = subparsers.add_parser(
+        "rebuild-history",
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Rebuild a local destination's backup history from its backup files.""",
+        description=f"""
+Rebuild the backup history of a local destination from its backup files
+(*{ATBU_FILE_BACKUP_EXTENSION_ENCRYPTED}, *{ATBU_FILE_BACKUP_EXTENSION}), for when the history and all its copies
+are lost or corrupted. If the destination holds stored copies of the history,
+try '{ATBU_PROGRAM_NAME} recover' first: it restores the real history.
+
+The backup files can be anywhere inside the destination folder, in any folder
+layout. Each file is read in full and checked: it must decrypt with the
+destination's key and match the hash stored in it. Files that pass are moved
+(renamed, never copied) to where restore looks for them. Then the history is
+written. A destination that already has a history is refused.
+
+The backup files do not record which backup they came from, so the backups in
+the rebuilt history are made up: if a file has several versions, version 1 of
+each file is in the first backup, version 2 in the second, and so on. The last
+backup holds the newest version of every file. The drive of the backed up
+files is not recorded either; the system drive is used.
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} rebuild-history D:\\MyBackup
+        Rebuild the history of the destination D:\\MyBackup.
+
+    {ATBU_PROGRAM_NAME} rebuild-history D:\\MyBackup my-backup-config.json
+        Import the destination's configuration and key from a file created by
+        '{ATBU_PROGRAM_NAME} creds export', then rebuild the history.
+""",
+    )
+    parser_rebuild_history.add_argument(
+        "destination_folder",
+        metavar="<destination-folder>",
+        type=str,
+        help="The local destination folder holding the backup files.",
+    )
+    parser_rebuild_history.add_argument(
+        "config_backup_file",
+        metavar="<exported-config-filename>",
+        type=str,
+        nargs="?",
+        default=None,
+        help=f"""Optional. A configuration file created by '{ATBU_PROGRAM_NAME} creds export', to
+import before the rebuild.""",
+    )
+    parser_rebuild_history.add_argument(
+        "--prompt",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="""If --no-prompt is specified, prompts will be skipped. When importing a
+configuration that would overwrite an existing one, you are asked first, or
+with --no-prompt, the import fails unless --force is specified.""",
+    )
+    parser_rebuild_history.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="""When importing a configuration, overwrite an existing one without asking.""",
+    )
+    parser_rebuild_history.set_defaults(func=handle_rebuild_history)
 
     #
     # 'decrypt' subparser.
