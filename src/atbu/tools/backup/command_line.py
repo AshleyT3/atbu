@@ -71,6 +71,7 @@ from .restore import handle_restore, handle_decrypt
 from .verify import handle_verify
 from .recover import handle_recover
 from .rebuild import handle_rebuild_history
+from .untracked import handle_untracked
 from .list_items import handle_list
 from .yubikey_helpers import set_require_yubikey, setup_yubikey_infra
 from .creds_cmdline import handle_creds
@@ -1467,6 +1468,51 @@ with --no-prompt, the import fails unless --force is specified.""",
         help="""When importing a configuration, overwrite an existing one without asking.""",
     )
     parser_rebuild_history.set_defaults(func=handle_rebuild_history)
+
+    #
+    # 'untracked' subparser.
+    #
+    parser_untracked = subparsers.add_parser(
+        "untracked",
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""List a local destination's backup files its history does not use.""",
+        description=f"""
+Compare a local destination's backup files with its backup history. Lists:
+
+    - Backup files the history does not use, such as those left by a backup
+      that ended without saving its history (for example, a power cut).
+    - Backup files the history uses that are missing.
+
+Only file names are compared; no file is read. The history is never changed
+and no file is deleted. With --move-to, the unused backup files are moved
+out, keeping their folders.
+
+Exit code 0 if every backup file is accounted for, else 1.
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} untracked D:\\MyBackup
+    {ATBU_PROGRAM_NAME} untracked D:\\MyBackup --move-to D:\\MyBackup-untracked
+""",
+    )
+    parser_untracked.add_argument(
+        "destination_folder",
+        metavar="<destination-folder>",
+        type=str,
+        help="The local destination folder.",
+    )
+    parser_untracked.add_argument(
+        "--move-to",
+        metavar="<folder>",
+        type=str,
+        default=None,
+        help="""Move the backup files the history does not use to this folder, keeping their
+folders. It must be outside the destination folder, on the same drive (files are
+moved, never copied). Without --move-to, the files are only listed; nothing is
+moved.""",
+    )
+    parser_untracked.set_defaults(func=handle_untracked)
 
     #
     # 'decrypt' subparser.

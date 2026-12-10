@@ -878,6 +878,18 @@ class DbAppApi:
         )
         return c.fetchone()[0]
 
+    def get_storage_object_paths(self) -> dict[str, str]:
+        """For each storage object (backup file) the history uses, its name and
+        the path of one file it backs up.
+        """
+        c = self.db.execute(
+            "SELECT bfi.storage_object_name, pv.path FROM backup_file_info bfi "
+            "INNER JOIN path_values pv ON pv.id = bfi.path_value_id "
+            "WHERE bfi.storage_object_name IS NOT NULL "
+            "AND bfi.is_successful != 0 AND bfi.is_unchanged_since_last = 0"
+        )
+        return {row[0]: row[1] for row in c.fetchall()}
+
     def set_storage_def_id(self, storage_def_id: str):
         backups_root_id, _ = self.get_backups_root()
         self.db.execute(
