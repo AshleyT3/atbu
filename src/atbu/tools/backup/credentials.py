@@ -840,6 +840,32 @@ class CredentialStore:
         self.provider = provider
 
     def set_credential(self, desc_cred: DescribedCredential) -> CredentialByteArray:
+        cred_ascii_bytes = self.get_cred_ascii_bytes(desc_cred=desc_cred)
+
+        # For any desired caller rollback, get the existing credential.
+        # This assumes no format and does not propagate failre to get any
+        # older credential beyond returning None.
+        cba_old: CredentialByteArray = None
+        try:
+            cba_old = self.provider.get_cred_bytes(
+                config_name=desc_cred.config_name,
+                credential_name=desc_cred.credential_name,
+            )
+        except Exception:
+            cba_old = None
+
+        self.provider.set_cred_bytes(
+            config_name=desc_cred.config_name,
+            credential_name=desc_cred.credential_name,
+            cred_ascii_bytes=cred_ascii_bytes,
+        )
+
+        return cba_old
+
+    @staticmethod
+    def get_cred_ascii_bytes(desc_cred: DescribedCredential) -> CredentialByteArray:
+        """Returns the credential in the form kept in the credential store
+        (i.e., '<password type code>:<base64 credential>')."""
         if not desc_cred.config_name:
             raise CredentialInvalid(
                 f"Cannot store credential. The config_name must be a non-empty string."
@@ -862,31 +888,11 @@ class CredentialStore:
             )
 
         cba_password_base64 = desc_cred.get_credential_base64()
-        cred_ascii_bytes = CredentialByteArray(
+        return CredentialByteArray(
             f"{desc_cred.credential_kind[0]}:{str(cba_password_base64, 'utf-8')}".encode(
                 "utf-8"
             )
         )
-
-        # For any desired caller rollback, get the existing credential.
-        # This assumes no format and does not propagate failre to get any
-        # older credential beyond returning None.
-        cba_old: CredentialByteArray = None
-        try:
-            cba_old = self.provider.get_cred_bytes(
-                config_name=desc_cred.config_name,
-                credential_name=desc_cred.credential_name,
-            )
-        except Exception:
-            cba_old = None
-
-        self.provider.set_cred_bytes(
-            config_name=desc_cred.config_name,
-            credential_name=desc_cred.credential_name,
-            cred_ascii_bytes=cred_ascii_bytes,
-        )
-
-        return cba_old
 
     def get_credential(
         self, config_name: str, credential_name: str
@@ -897,6 +903,20 @@ class CredentialStore:
             credential_name=credential_name,
         )
 
+        return CredentialStore.create_desc_cred_from_cred_ascii_bytes(
+            config_name=config_name,
+            credential_name=credential_name,
+            cred_ascii_bytes=cred_ascii_bytes,
+        )
+
+    @staticmethod
+    def create_desc_cred_from_cred_ascii_bytes(
+        config_name: str,
+        credential_name: str,
+        cred_ascii_bytes: CredentialByteArray,
+    ) -> DescribedCredential:
+        """Create the credential from the form kept in the credential store
+        (see get_cred_ascii_bytes)."""
         (
             password_type,
             cba_password_base64,

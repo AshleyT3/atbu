@@ -60,7 +60,9 @@ def password_prompt(
         what = "password"
 
     def _is_password_valid(password: CredentialByteArray) -> bool:
-        MAX_SIZE_IN_BYTES = 500  # Arbitrary, big enough.
+        # Arbitrary, big enough for a GCS service account private key entered
+        # without its newlines (about 1700 characters).
+        MAX_SIZE_IN_BYTES = 2048
         if len(password) > MAX_SIZE_IN_BYTES:
             print(f"The {what} you entered is too long.")
             print(f"The maximum length is {MAX_SIZE_IN_BYTES} UTF-8 encoded bytes.")
@@ -101,6 +103,35 @@ def prompt_for_driver_storage_secrets(
             hidden=not secrets_visible,
         )
         driver_kv_pairs[CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET] = secret_access_key
+
+
+def read_service_account_key_file(key_file_path: str) -> tuple[str, CredentialByteArray]:
+    """Read a GCS service account key .json file, returning its client_email
+    and private_key, the only two values needed to use it. The file path is
+    not kept anywhere.
+    """
+    if not os.path.isfile(key_file_path):
+        raise CredentialRequestInvalidError(
+            f"The service account key file '{key_file_path}' was not found."
+        )
+    with open(key_file_path, "r", encoding="utf-8") as key_file:
+        try:
+            key_info = json.load(key_file)
+        except json.JSONDecodeError as ex:
+            raise CredentialRequestInvalidError(
+                f"The service account key file '{key_file_path}' is not a valid .json file: {ex}"
+            ) from ex
+    client_email = key_info.get("client_email") if isinstance(key_info, dict) else None
+    private_key = key_info.get("private_key") if isinstance(key_info, dict) else None
+    if not client_email or not private_key:
+        raise CredentialRequestInvalidError(
+            f"The service account key file '{key_file_path}' does not have "
+            f"both a client_email and a private_key."
+        )
+    cba_private_key = CredentialByteArray.create_from_string(private_key)
+    del private_key
+    del key_info
+    return client_email, cba_private_key
 
 
 def backup_password_prompt_wizard() -> CredentialByteArray:
@@ -880,6 +911,7 @@ def handle_creds(args):
         cred_set.unprotect()
 
         password_type = args.password_type
+        is_driver_key_changed = False
 
         if password_type == CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP:
             if args.password is not None:
@@ -919,14 +951,44 @@ def handle_creds(args):
                 cba_password = CredentialByteArray.create_from_string(args.password)
             desc_cred_storage.credential.set(the_key=cba_password)
             desc_cred_storage.credential_kind = CONFIG_PASSWORD_KIND_ENVVAR
+        elif password_type == CRED_OPERATION_SET_PASSWORD_TYPE_KEY_FILE:
+            if args.password is None:
+                cba_key_file_path = password_prompt(
+                    what="service account key .json file path",
+                    hidden=False,
+                )
+                key_file_path = cba_key_file_path.decode(encoding="utf-8")
+            else:
+                key_file_path = args.password
+            if CONFIG_SECTION_DRIVER not in storage_def_dict:
+                raise CredentialRequestInvalidError(
+                    f"The storage definition '{storage_def_name}' is not for cloud storage."
+                )
+            client_email, cba_private_key = read_service_account_key_file(key_file_path)
+            # The key (client_email) is not a secret, so it is kept in the
+            # storage definition's driver section, as an access key is.
+            storage_def_dict[CONFIG_SECTION_DRIVER][CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY] = (
+                client_email
+            )
+            is_driver_key_changed = True
+            desc_cred_storage = cred_set.get_storage_desc_cred()
+            desc_cred_storage.credential.set(the_key=cba_private_key)
+            desc_cred_storage.credential_kind = CONFIG_PASSWORD_KIND_ACTUAL
         else:
             raise InvalidStateError(f"Unexpected password type '{password_type}'")
 
         print(f"Storing credentials...")
         cred_set.protect()
         if is_keyring:
-            cred_set.save()
+            is_wrapped_changed = cred_set.save()
             print(f"Credentials stored.")
+            if is_wrapped_changed or is_driver_key_changed:
+                # A wrapped credential (see KEYRING_MAX_UNWRAPPED_CREDENTIAL_CHARS)
+                # was rewrapped with a new key kept in the keyring, or the driver's
+                # key was changed, so the configuration is saved too.
+                print(f"Saving {storage_atbu_cfg.path}")
+                storage_atbu_cfg.save_config_file()
+                print(f"{storage_atbu_cfg.path} has been saved.")
         else:
             cred_set.save_to_config()
             print(f"Saving {storage_atbu_cfg.path}")

@@ -195,18 +195,25 @@ class GoogleStorageInterface(StorageInterface):
             credentials = service_account.Credentials.from_service_account_file(
                 cred_filename
             )
-        else:
-            additional_msg = ""
-            if password_type is not None and password_type == CONFIG_PASSWORD_KIND_ACTUAL:
-                additional_msg = (
-                    f" The '{CONFIG_PASSWORD_KIND_ACTUAL}' credential type is not expected and may "
-                    f"be a sign you set the 'storage' secret instead of specifying a GCS service "
-                    f"account OAuth2 .json file either via use of '{CONFIG_PASSWORD_KIND_FILENAME}'"
-                    f" or '{CONFIG_PASSWORD_KIND_ENVVAR}'."
+        elif password_type == CONFIG_PASSWORD_KIND_ACTUAL:
+            # The key is the service account's email address, the secret its
+            # private key: the only two values of a service account key file
+            # needed, plus Google's token address, which is fixed.
+            client_email = self.driver_config.get(CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY)
+            if not client_email or not secret:
+                raise ValueError(
+                    f"The '{CONFIG_PASSWORD_KIND_ACTUAL}' credential type needs the service "
+                    f"account's email address as the key, and its private key as the secret."
                 )
-            raise ValueError(
-                f"Unknown credential type '{password_type}'.{additional_msg}"
+            credentials = service_account.Credentials.from_service_account_info(
+                {
+                    "client_email": client_email,
+                    "private_key": secret,
+                    "token_uri": GOOGLE_SERVICE_ACCOUNT_TOKEN_URI,
+                }
             )
+        else:
+            raise ValueError(f"Unknown credential type '{password_type}'.")
         scoped_credentials = credentials.with_scopes(
             ["https://www.googleapis.com/auth/devstorage.read_write"]
         )

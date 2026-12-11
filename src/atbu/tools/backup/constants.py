@@ -157,11 +157,22 @@ CONFIG_STORAGE_PERSISTED_BACKUP_INFO_DEFAULT_VALUE = True
 CONFIG_KEY_VALUE_KEYRING_INDIRECTION = "keyring"
 CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION = f"{ATBU_ACRONUM_U}-backup-enc-key"
 CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD = f"{ATBU_ACRONUM_U}-storage-password"
+# The Windows keyring (Credential Manager) holds at most 1280 characters per
+# secret (tested with python keyring). A credential longer than the following
+# when stored (e.g., a GCS service account private key) is "wrapped": it is
+# encrypted with a small random key, the wrap key, which goes in the keyring
+# under the credential's usual name. The encrypted credential goes in the
+# storage definition, next to the "keyring" value, under the value's name plus
+# the suffix (e.g., "secret-wrapped").
+KEYRING_MAX_UNWRAPPED_CREDENTIAL_CHARS = 1024
+CONFIG_VALUE_NAME_WRAPPED_SUFFIX = "-wrapped"
+KEYRING_WRAP_KEY_TYPE_CODE = "w"
 
 CONFIG_INTERFACE_TYPE_LIBCLOUD = "libcloud"
 CONFIG_INTERFACE_TYPE_AZURE = "azure"
 CONFIG_INTERFACE_TYPE_GOOGLE = "google"
 CONFIG_INTERFACE_TYPE_FILESYSTEM = "filesystem"
+GOOGLE_SERVICE_ACCOUNT_TOKEN_URI = "https://oauth2.googleapis.com/token"
 CONFIG_INTERFACE_HINT = Literal["libcloud", "google", "filesystem"]
 
 CONFIG_PASSWORD_TYPE = "password_type"
@@ -177,11 +188,13 @@ CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP = "backup"
 CRED_OPERATION_SET_PASSWORD_TYPE_STORAGE = "storage"
 CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME = "filename"
 CRED_OPERATION_SET_PASSWORD_TYPE_ENVVAR = "envvar"
+CRED_OPERATION_SET_PASSWORD_TYPE_KEY_FILE = "key-file"
 CRED_OPERATION_SET_PASSWORD_TYPES = [
     CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP,
     CRED_OPERATION_SET_PASSWORD_TYPE_STORAGE,
     CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME,
     CRED_OPERATION_SET_PASSWORD_TYPE_ENVVAR,
+    CRED_OPERATION_SET_PASSWORD_TYPE_KEY_FILE,
 ]
 
 CRED_SECRET_KIND_STORAGE = "driver-secret"

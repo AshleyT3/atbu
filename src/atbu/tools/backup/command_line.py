@@ -1317,6 +1317,9 @@ definition or keyring entry without asking.
     '{CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME}' : Set the storage secret to an OAuth2 .json file path name.*
     '{CRED_OPERATION_SET_PASSWORD_TYPE_ENVVAR}' : Set the storage secret to an environment variable name that itself
         points to an OAuth2 .json filename.*
+    '{CRED_OPERATION_SET_PASSWORD_TYPE_KEY_FILE}' : Read a GCS service account key .json file once, storing its client_email
+        as the storage key and its private_key as the storage secret. The file path is not kept, so the
+        file can be deleted afterward.
     * OAuth2 .json files in format used with a GCS service account are supported.
 """,
     )
@@ -1329,6 +1332,7 @@ are the potential values based on your selection for the above password type arg
     '{CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME}' : Specify a path to a GCS OAuth2 service account .json file.
     '{CRED_OPERATION_SET_PASSWORD_TYPE_ENVVAR}' : Specify an environment variable that itself points to a GCS OAuth2
         service account .json file.
+    '{CRED_OPERATION_SET_PASSWORD_TYPE_KEY_FILE}' : Specify a path to a GCS service account key .json file.
 """,
         nargs="?",
     )
