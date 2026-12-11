@@ -75,6 +75,7 @@ from .untracked import handle_untracked
 from .list_items import handle_list
 from .yubikey_helpers import set_require_yubikey, setup_yubikey_infra
 from .creds_cmdline import handle_creds
+from .cloud_setup import handle_cloud
 from ..persisted_info.file_info import (
     CHANGE_DETECTION_CHOICES,
     CHANGE_DETECTION_TYPE_DATESIZE,
@@ -1332,6 +1333,71 @@ are the potential values based on your selection for the above password type arg
         nargs="?",
     )
     parser_creds.set_defaults(func=handle_creds)
+
+    #
+    # 'cloud' subparser.
+    #
+    parser_cloud = subparsers.add_parser(
+        "cloud",
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Set up cloud backup destinations.""",
+        parents=[parser_common],
+    )
+    subparser_cloud = parser_cloud.add_subparsers(
+        dest="subcmd",
+        required=True,
+    )
+    parser_cloud_setup = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_SETUP,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Sign in to a cloud provider and set up a backup destination.""",
+        description=f"""
+Set up a cloud backup destination, guided step by step:
+
+    1. Sign in to the cloud provider. On Windows, the Windows account picker
+       is shown; elsewhere, the browser. You always choose the account.
+    2. Choose existing cloud resources, or name new ones to create. Defaults
+       are offered for each.
+    3. Review what setup will do, and confirm. Nothing is created before you
+       confirm, and nothing is ever deleted or overwritten.
+    4. Setup creates what you chose, plus a credential limited to the chosen
+       container: it can read, create and list backup files, but cannot
+       overwrite or delete them.
+    5. The storage definition is saved with that credential (in your OS
+       keyring), and you choose whether backups are encrypted.
+
+Your sign-in is used only during setup. Backups use only the limited
+credential, so they do not need you to sign in.
+
+Supported providers: {', '.join(CLOUD_PROVIDERS)}.
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup
+    {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup --credential-years 2
+""",
+    )
+    parser_cloud_setup.add_argument(
+        "storage_def_name",
+        metavar="<storage-def-name>",
+        type=str,
+        help="The name of the new storage definition.",
+    )
+    parser_cloud_setup.add_argument(
+        "--provider",
+        choices=CLOUD_PROVIDERS,
+        default=CLOUD_PROVIDER_AZURE,
+        help=f"""The cloud provider. Default: {CLOUD_PROVIDER_AZURE}.""",
+    )
+    parser_cloud_setup.add_argument(
+        "--credential-years",
+        type=int,
+        default=None,
+        help="""How many years the backup credential is valid. Default: 5. It can be
+revoked at any time (setup shows how).""",
+    )
+    parser_cloud.set_defaults(func=handle_cloud)
 
     #
     # 'recover' subparser.

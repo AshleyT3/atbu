@@ -300,31 +300,17 @@ def handle_container_auto_creation(
     return True
 
 
-def handle_create_storage_definition(
-    storage_def_name: str,
-    interface: str,
-    provider: str,
-    container: str,
-    driver_params: str,
-    create_container: bool,
-    include_iv: bool,
-    secrets_visible: bool,
-):
-    # Disable MP queued logging to ensure any console
-    # logging is in sync with print statements.
-    switch_to_non_queued_logging()
+def check_new_storage_def_name(storage_def_name: str) -> str:
+    """Check that a new storage definition can be created with the given name.
 
+    Returns:
+        str: The name, lowercased.
+    """
     if not storage_def_name:
         raise ValueError(
             f"Invalid name storage_def_name '{storage_def_name}' specified."
         )
     storage_def_name = storage_def_name.lower()
-    if not interface:
-        raise ValueError(f"Invalid name interface '{interface}' specified.")
-    if not provider:
-        raise ValueError(f"Invalid name provider '{provider}' specified.")
-    if not container:
-        raise ValueError(f"Invalid name container '{container}' specified.")
 
     atbu_cfg: AtbuConfig
     atbu_cfg, _, _ = AtbuConfig.access_cloud_storage_config(
@@ -354,10 +340,30 @@ def handle_create_storage_definition(
             f"(username {', '.join(keyring_credential_names)}), possibly for "
             f"another destination with the same name. Choose a different name."
         )
+    return storage_def_name
 
-    atbu_cfg = AtbuConfig.create_cloud_storage_def_config(
-        storage_def_name=storage_def_name,
-    )
+
+def handle_create_storage_definition(
+    storage_def_name: str,
+    interface: str,
+    provider: str,
+    container: str,
+    driver_params: str,
+    create_container: bool,
+    include_iv: bool,
+    secrets_visible: bool,
+):
+    # Disable MP queued logging to ensure any console
+    # logging is in sync with print statements.
+    switch_to_non_queued_logging()
+
+    storage_def_name = check_new_storage_def_name(storage_def_name=storage_def_name)
+    if not interface:
+        raise ValueError(f"Invalid name interface '{interface}' specified.")
+    if not provider:
+        raise ValueError(f"Invalid name provider '{provider}' specified.")
+    if not container:
+        raise ValueError(f"Invalid name container '{container}' specified.")
 
     if driver_params is None:
         driver_kv_pairs = {}
@@ -387,6 +393,34 @@ def handle_create_storage_definition(
     prompt_for_driver_storage_secrets(
         driver_kv_pairs=driver_kv_pairs,
         secrets_visible=secrets_visible
+    )
+
+    create_storage_definition(
+        storage_def_name=storage_def_name,
+        interface=interface,
+        provider=provider,
+        container=container,
+        driver_kv_pairs=driver_kv_pairs,
+        include_iv=include_iv,
+        create_container=create_container,
+    )
+
+
+def create_storage_definition(
+    storage_def_name: str,
+    interface: str,
+    provider: str,
+    container: str,
+    driver_kv_pairs: dict,
+    include_iv: bool,
+    create_container: bool = False,
+):
+    """Create and save a storage definition and its credentials (encryption
+    wizard included). driver_kv_pairs must hold the storage key and secret.
+    The name must already be checked with check_new_storage_def_name.
+    """
+    atbu_cfg = AtbuConfig.create_cloud_storage_def_config(
+        storage_def_name=storage_def_name,
     )
 
     _, storage_def_dict = atbu_cfg.create_storage_def(
