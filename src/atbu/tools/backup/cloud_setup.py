@@ -24,6 +24,7 @@ destination. Setup only creates resources, or uses existing ones as they are.
 """
 
 import logging
+import os
 import sys
 from dataclasses import dataclass, field
 from typing import Callable, Optional
@@ -82,6 +83,8 @@ class CloudSetupResult:
     container: str
     storage_key: str
     storage_secret: str
+    # Other driver values to save (e.g., a GCS project).
+    other_driver_kv_pairs: dict = field(default_factory=dict)
 
 
 class CloudSetupProvider:
@@ -275,6 +278,7 @@ def save_cloud_storage_def(storage_def_name: str, result: CloudSetupResult):
         provider=result.provider,
         container=result.container,
         driver_kv_pairs={
+            **result.other_driver_kv_pairs,
             CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY: result.storage_key,
             CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET: CredentialByteArray(
                 result.storage_secret.encode("utf-8")
@@ -306,6 +310,29 @@ def handle_cloud(args):
         provider = AzureCloudSetupProvider(
             storage_def_name=storage_def_name,
             credential_years=args.credential_years,
+        )
+    elif args.provider == CLOUD_PROVIDER_GCS:
+        oauth_client_file = args.oauth_client_file or os.getenv(ENV_GCS_OAUTH_CLIENT_FILE)
+        if not oauth_client_file:
+            raise InvalidCommandLineArgument(
+                f"Google Cloud setup needs atbu's Google OAuth client file: use "
+                f"--oauth-client-file <path>, or set {ENV_GCS_OAUTH_CLIENT_FILE}."
+            )
+        if not os.path.isfile(oauth_client_file):
+            raise InvalidCommandLineArgument(
+                f"The Google OAuth client file was not found: {oauth_client_file}"
+            )
+        if args.credential_years is not None:
+            logging.warning(
+                f"WARNING: --credential-years is ignored for {CLOUD_PROVIDER_GCS}: "
+                f"service account keys do not expire. They can be revoked at any time "
+                f"(setup shows how)."
+            )
+        from .cloud_setup_gcs import GcsApi, GcsCloudSetupProvider
+
+        provider = GcsCloudSetupProvider(
+            storage_def_name=storage_def_name,
+            api=GcsApi(oauth_client_file=oauth_client_file),
         )
     else:
         raise InvalidCommandLineArgument(f"Unsupported cloud provider: {args.provider}")

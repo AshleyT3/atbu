@@ -1359,15 +1359,15 @@ are the potential values based on your selection for the above password type arg
         description=f"""
 Set up a cloud backup destination, guided step by step:
 
-    1. Sign in to the cloud provider. On Windows, the Windows account picker
-       is shown; elsewhere, the browser. You always choose the account.
+    1. Sign in to the cloud provider. For Azure on Windows, the Windows account
+       picker is shown; otherwise, the browser. You always choose the account.
     2. Choose existing cloud resources, or name new ones to create. Defaults
        are offered for each.
     3. Review what setup will do, and confirm. Nothing is created before you
        confirm, and nothing is ever deleted or overwritten.
     4. Setup creates what you chose, plus a credential limited to the chosen
-       container: it can read, create and list backup files, but cannot
-       overwrite or delete them.
+       container (Azure) or bucket (Google Cloud): it can read, create and
+       list backup files, but cannot overwrite or delete them.
     5. The storage definition is saved with that credential (in your OS
        keyring), and you choose whether backups are encrypted.
 
@@ -1380,6 +1380,7 @@ Examples:
 
     {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup
     {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup --credential-years 2
+    {ATBU_PROGRAM_NAME} cloud setup my-gcs-backup --provider {CLOUD_PROVIDER_GCS} --oauth-client-file <path>
 """,
     )
     parser_cloud_setup.add_argument(
@@ -1398,8 +1399,17 @@ Examples:
         "--credential-years",
         type=int,
         default=None,
-        help="""How many years the backup credential is valid. Default: 5. It can be
-revoked at any time (setup shows how).""",
+        help=f"""How many years the backup credential is valid. Default: 5. It can be
+revoked at any time (setup shows how). Azure only: a {CLOUD_PROVIDER_GCS} service account
+key does not expire.""",
+    )
+    parser_cloud_setup.add_argument(
+        "--oauth-client-file",
+        type=str,
+        default=None,
+        help=f"""For {CLOUD_PROVIDER_GCS}: the path to atbu's Google OAuth client file (a
+Desktop app client), used to sign you in. Default: the path in the
+{ENV_GCS_OAUTH_CLIENT_FILE} environment variable.""",
     )
     parser_cloud.set_defaults(func=handle_cloud)
 

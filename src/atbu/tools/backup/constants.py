@@ -215,7 +215,11 @@ CREDS_SUBCMD_CREATE_STORAGE_DEF = "create-storage-def"
 
 CLOUD_SUBCMD_SETUP = "setup"
 CLOUD_PROVIDER_AZURE = "azure"
-CLOUD_PROVIDERS = [CLOUD_PROVIDER_AZURE]
+CLOUD_PROVIDER_GCS = "gcs"
+CLOUD_PROVIDERS = [CLOUD_PROVIDER_AZURE, CLOUD_PROVIDER_GCS]
+# Path to atbu's Google OAuth client file (Desktop app), used by
+# 'cloud setup --provider gcs' when --oauth-client-file is not given.
+ENV_GCS_OAUTH_CLIENT_FILE = "ATBU_GCS_OAUTH_CLIENT_FILE"
 
 MAX_STORAGE_DEF_NAME = 80
 

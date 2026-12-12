@@ -81,6 +81,7 @@ Documentation: https://atbu.readthedocs.io/en/latest/
         "azure-mgmt-resource-subscriptions >= 1.0.0",
         "azure-mgmt-storage >= 25.3.0",
         "google-auth >= 2.37.0",
+        "google-auth-oauthlib >= 1.5.0",
         "google-cloud-storage >= 2.19.0",
         "google-resumable-media >= 2.7.2",
         "tabulate >= 0.9.0",
