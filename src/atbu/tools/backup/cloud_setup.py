@@ -98,6 +98,11 @@ class CloudSetupProvider:
         """Sign the user in. Returns the signed-in account's name."""
         raise NotImplementedError()
 
+    def sign_out(self):
+        """Remove the access the sign-in gave atbu, if the provider allows it.
+        Called when the cloud work is done, whether setup succeeded or not,
+        including when sign_in failed. Must not raise."""
+
     def next_choice(self) -> Optional[SetupChoice]:
         """Returns the next question, or None when all are answered."""
         raise NotImplementedError()
@@ -179,6 +184,20 @@ def prompt_for_choice(choice: SetupChoice) -> SetupAnswer:
         return SetupAnswer(value=a, is_new=True)
 
 
+def _print_plan(provider: CloudSetupProvider, account_name: str, storage_def_name: str):
+    print()
+    print(f"Signed in to {provider.display_name} as {account_name}.")
+    print(f"Setup will:")
+    for item in provider.describe_plan():
+        # An item's first line is the step; any further lines are its details.
+        item_lines = item.split("\n")
+        print(f"  - {item_lines[0]}")
+        for detail_line in item_lines[1:]:
+            print(f"      {detail_line}")
+    print(f"  - Save the storage definition '{storage_def_name}' with that credential.")
+    print(f"Nothing will be deleted or overwritten.")
+
+
 def run_cloud_setup(
     provider: CloudSetupProvider,
     storage_def_name: str,
@@ -206,39 +225,36 @@ def run_cloud_setup(
         return False
 
     print(f"Signing in to {provider.display_name}...")
-    account_name = provider.sign_in()
-    print(f"Signed in to {provider.display_name} as {account_name}.")
+    try:
+        account_name = provider.sign_in()
+        print(f"Signed in to {provider.display_name} as {account_name}.")
 
-    while True:
-        choice = provider.next_choice()
-        if choice is None:
-            break
-        answer = prompt_for_choice(choice)
-        provider.set_answer(choice, answer)
+        while True:
+            choice = provider.next_choice()
+            if choice is None:
+                break
+            answer = prompt_for_choice(choice)
+            provider.set_answer(choice, answer)
 
-    provider.check_plan()
+        provider.check_plan()
 
-    print()
-    print(f"Signed in to {provider.display_name} as {account_name}.")
-    print(f"Setup will:")
-    for item in provider.describe_plan():
-        # An item's first line is the step; any further lines are its details.
-        item_lines = item.split("\n")
-        print(f"  - {item_lines[0]}")
-        for detail_line in item_lines[1:]:
-            print(f"      {detail_line}")
-    print(f"  - Save the storage definition '{storage_def_name}' with that credential.")
-    print(f"Nothing will be deleted or overwritten.")
-    a = prompt_YN(
-        prompt_msg="",
-        prompt_question="Proceed?",
-        default_enter_ans="n",
-    )
-    if a != "y":
-        print(f"Setup canceled. Nothing was created.")
-        return False
+        _print_plan(provider, account_name, storage_def_name)
+        a = prompt_YN(
+            prompt_msg="",
+            prompt_question="Proceed?",
+            default_enter_ans="n",
+        )
+        if a != "y":
+            print(f"Setup canceled. Nothing was created.")
+            return False
 
-    result = provider.apply()
+        result = provider.apply()
+    finally:
+        # The sign-in is needed only to create the cloud resources: remove
+        # atbu's access to the account as soon as that is done, whether setup
+        # succeeded or not. Backups use the limited credential.
+        provider.sign_out()
+
     save_storage_def_func(storage_def_name, result)
     logging.debug(f"Cloud setup of '{storage_def_name}' completed.")
     example_source = "C:\\MyData" if sys.platform == "win32" else "~/MyData"

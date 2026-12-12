@@ -77,8 +77,10 @@ class FakeGcsApi:
         key_counts=None,
         is_key_creation_blocked=False,
         taken_bucket_names=None,
+        sign_in_error=None,
     ):
         self.calls = []
+        self.sign_in_error = sign_in_error
         self.buckets = buckets or []
         self.service_accounts = service_accounts or []
         # {service account email: number of keys}
@@ -89,7 +91,12 @@ class FakeGcsApi:
 
     def sign_in(self):
         self.calls.append("sign_in")
+        if self.sign_in_error is not None:
+            raise self.sign_in_error
         return "test-user@example.com"
+
+    def sign_out(self):
+        self.calls.append("sign_out")
 
     def list_projects(self):
         return list(_PROJECTS)
@@ -151,6 +158,11 @@ def _feed_input(monkeypatch, answers: list[str], sign_in_answer: str = "y"):
 
 def _run(api):
     saved = []
+
+    def _save(name, result):
+        api.calls.append("save")
+        saved.append((name, result))
+
     provider = GcsCloudSetupProvider(
         storage_def_name=_STORAGE_DEF_NAME,
         api=api,
@@ -159,7 +171,7 @@ def _run(api):
     completed = run_cloud_setup(
         provider=provider,
         storage_def_name=_STORAGE_DEF_NAME,
-        save_storage_def_func=lambda name, result: saved.append((name, result)),
+        save_storage_def_func=_save,
     )
     return completed, saved, provider
 
@@ -204,8 +216,9 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
         ),
         ("create_service_account_key", sa_email),
     ]
-    # The credential is checked before the storage definition is saved.
-    assert api.calls[-1] == ("wait_for_key", sa_email, bucket_name)
+    # The credential is checked, then atbu signs out, before the storage
+    # definition is saved.
+    assert api.calls[-3:] == [("wait_for_key", sa_email, bucket_name), "sign_out", "save"]
 
     assert saved == [
         (
@@ -293,6 +306,7 @@ def test_declined_creates_nothing(monkeypatch):
     assert not completed
     assert _creating_calls(api) == []
     assert saved == []
+    assert api.calls[-1] == "sign_out"
 
 
 def test_new_bucket_in_project_without_billing_refused(monkeypatch):
@@ -302,6 +316,8 @@ def test_new_bucket_in_project_without_billing_refused(monkeypatch):
     with pytest.raises(InvalidCommandLineArgument, match="no billing account"):
         _run(api)
     assert _creating_calls(api) == []
+    # Signed out after a failure too.
+    assert api.calls[-1] == "sign_out"
 
 
 def test_key_creation_blocked_by_policy_refused(monkeypatch):
@@ -536,3 +552,88 @@ def test_canceled_sign_in_is_a_clear_error(monkeypatch, description, expected_me
     with pytest.raises(InvalidCommandLineArgument) as exc_info:
         api.sign_in()
     assert str(exc_info.value) == expected_message
+
+
+def test_signed_out_when_sign_in_fails(monkeypatch):
+    api = FakeGcsApi(sign_in_error=InvalidCommandLineArgument("Test: sign-in failed."))
+    _feed_input(monkeypatch, [])
+
+    with pytest.raises(InvalidCommandLineArgument, match="Test: sign-in failed."):
+        _run(api)
+    # E.g., the Cloud permission was unchecked: the partial grant is removed.
+    assert api.calls == ["sign_in", "sign_out"]
+
+
+class _FakeUserCredentials:
+    def __init__(self):
+        self.refresh_token = "test-data-refresh-token"
+        self.token = "test-data-access-token"
+
+
+class _FakeRevokeResponse:
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        self.text = "Test: revoke response."
+
+    def json(self) -> dict:
+        return {"error": {"message": "Test: token not found."}}
+
+
+def _api_signed_in_with_fake_revoke(monkeypatch, revoke_result):
+    """revoke_result: a status code, or an exception to raise."""
+    # pylint: disable=import-outside-toplevel
+    import requests
+
+    posts = []
+
+    def _post(url, data=None, timeout=None):
+        posts.append((url, data))
+        if isinstance(revoke_result, Exception):
+            raise revoke_result
+        return _FakeRevokeResponse(revoke_result)
+
+    monkeypatch.setattr(requests, "post", _post)
+    api = GcsApi(oauth_client_file="unused-test-file.json")
+    api._credentials = _FakeUserCredentials()
+    api._session = object()
+    return api, posts
+
+
+def test_sign_out_revokes_sign_in(monkeypatch, capsys):
+    api, posts = _api_signed_in_with_fake_revoke(monkeypatch, 200)
+
+    api.sign_out()
+
+    # The long-lived refresh token is revoked, sent in the body.
+    assert posts == [(cloud_setup_gcs.GCS_REVOKE_URL, {"token": "test-data-refresh-token"})]
+    assert "atbu's access to your Google account was removed" in capsys.readouterr().out
+    assert api._credentials is None and api._session is None
+
+    # Signed out: a second call does nothing.
+    api.sign_out()
+    assert len(posts) == 1
+
+
+@pytest.mark.parametrize(
+    "revoke_result",
+    [400, ConnectionError("Test: no network.")],
+    ids=["refused", "no-network"],
+)
+def test_sign_out_failure_shows_how_to_remove_access(monkeypatch, capsys, revoke_result):
+    api, _ = _api_signed_in_with_fake_revoke(monkeypatch, revoke_result)
+
+    api.sign_out()  # Does not raise.
+
+    output = capsys.readouterr().out
+    assert "Could not remove atbu's access to your Google account" in output
+    assert cloud_setup_gcs.GCS_CONNECTIONS_URL in output
+
+
+def test_sign_out_when_not_signed_in_does_nothing(monkeypatch, capsys):
+    api, posts = _api_signed_in_with_fake_revoke(monkeypatch, 200)
+    api._credentials = None
+
+    api.sign_out()
+
+    assert posts == []
+    assert capsys.readouterr().out == ""

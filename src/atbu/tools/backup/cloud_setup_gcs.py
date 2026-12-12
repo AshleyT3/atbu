@@ -60,6 +60,9 @@ GCS_SIGN_IN_SCOPES = [
 GCS_READ_ONLY_SCOPE = "https://www.googleapis.com/auth/devstorage.read_only"
 
 GCS_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+# Revoking the sign-in's token removes atbu's access to the account.
+GCS_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+GCS_CONNECTIONS_URL = "https://myaccount.google.com/connections"
 GCS_PROJECTS_URL = "https://cloudresourcemanager.googleapis.com/v1/projects"
 GCS_BILLING_URL = "https://cloudbilling.googleapis.com/v1/projects/{project_id}/billingInfo"
 GCS_BUCKET_URL = "https://storage.googleapis.com/storage/v1/b/{bucket_name}"
@@ -284,6 +287,35 @@ class GcsApi:
             )
         self._session = AuthorizedSession(self._credentials)
         return self._get_json(GCS_USERINFO_URL, "get the signed-in account").get("email")
+
+    def sign_out(self):
+        """Revoke the sign-in's token, which removes atbu's access to the
+        account (atbu is no longer listed in the account's third-party
+        connections). Does nothing if not signed in. Never raises: a failure
+        is reported with how to remove the access by hand."""
+        if self._credentials is None:
+            return
+        # pylint: disable=import-outside-toplevel
+        import requests
+
+        # Revoking either token removes the whole grant; the refresh token is
+        # the long-lived one.
+        token = self._credentials.refresh_token or self._credentials.token
+        self._credentials = None
+        self._session = None
+        self._storage_client = None
+        try:
+            # The token is sent in the body, not the URL, to keep it out of logs.
+            response = requests.post(GCS_REVOKE_URL, data={"token": token}, timeout=30)
+            if response.status_code != 200:
+                raise RuntimeError(f"{response.status_code}: {_error_text(response)}")
+        except Exception as ex:  # pylint: disable=broad-except
+            logging.debug(f"Revoking the Google sign-in failed: {ex}")
+            print(f"Could not remove atbu's access to your Google account ({ex}).")
+            print(f"To remove it, go to {GCS_CONNECTIONS_URL}, choose atbu, and delete")
+            print(f"its connection.")
+            return
+        print(f"Signed out: atbu's access to your Google account was removed.")
 
     def _get_json(self, url: str, what: str, params: dict = None) -> dict:
         response = self._session.get(url, params=params)
@@ -541,6 +573,9 @@ class GcsCloudSetupProvider(CloudSetupProvider):
 
     def sign_in(self) -> str:
         return self.api.sign_in()
+
+    def sign_out(self):
+        self.api.sign_out()
 
     def _generate_bucket_name(self) -> str:
         for _ in range(20):
