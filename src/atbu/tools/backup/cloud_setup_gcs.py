@@ -50,12 +50,29 @@ from .cloud_setup import (
     SetupChoiceItem,
 )
 
-GCS_CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+# The sign-in's scopes, used only during setup. Narrower than cloud-platform
+# (which would let atbu change or delete anything in the user's Google Cloud):
+# tested 2026-12-11, these allow every call setup makes. Google's consent page
+# shows one checkbox for each of the required scopes below; the user may leave
+# one unchecked, so sign_in() checks all were granted.
+GCS_STORAGE_SCOPE = "https://www.googleapis.com/auth/devstorage.full_control"
+GCS_IAM_SCOPE = "https://www.googleapis.com/auth/iam"
+GCS_CLOUD_READ_ONLY_SCOPE = "https://www.googleapis.com/auth/cloud-platform.read-only"
+# {scope: its checkbox's text on Google's consent page}
+GCS_REQUIRED_SCOPES = {
+    # Create the bucket and set its roles.
+    GCS_STORAGE_SCOPE: "Manage your data and permissions in Cloud Storage",
+    # Create the service account and its key.
+    GCS_IAM_SCOPE: "Manage your Identity and Access Management (IAM) Policies",
+    # List projects, and check the key creation policy before creating
+    # anything. (Checking billing would need one more checkbox, so it is not
+    # checked: creating the bucket, the first thing created, fails instead.)
+    GCS_CLOUD_READ_ONLY_SCOPE: "View your data across Google Cloud services",
+}
 GCS_SIGN_IN_SCOPES = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
-    # Full access to the user's Google Cloud resources: used only during setup.
-    GCS_CLOUD_PLATFORM_SCOPE,
+    *GCS_REQUIRED_SCOPES,
 ]
 GCS_READ_ONLY_SCOPE = "https://www.googleapis.com/auth/devstorage.read_only"
 
@@ -64,7 +81,6 @@ GCS_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 GCS_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GCS_CONNECTIONS_URL = "https://myaccount.google.com/connections"
 GCS_PROJECTS_URL = "https://cloudresourcemanager.googleapis.com/v1/projects"
-GCS_BILLING_URL = "https://cloudbilling.googleapis.com/v1/projects/{project_id}/billingInfo"
 GCS_BUCKET_URL = "https://storage.googleapis.com/storage/v1/b/{bucket_name}"
 GCS_SERVICE_ACCOUNTS_URL = "https://iam.googleapis.com/v1/projects/{project_id}/serviceAccounts"
 GCS_KEY_CREATION_CONSTRAINT = "constraints/iam.disableServiceAccountKeyCreation"
@@ -280,10 +296,13 @@ class GcsApi:
         granted = self._credentials.granted_scopes or []
         if isinstance(granted, str):
             granted = granted.split()
-        if GCS_CLOUD_PLATFORM_SCOPE not in granted:
+        missing = [text for scope, text in GCS_REQUIRED_SCOPES.items() if scope not in granted]
+        if missing:
+            missing_lines = "".join(f"\n    {text}" for text in missing)
             raise InvalidCommandLineArgument(
-                "The Google Cloud permission was not granted (its checkbox on Google's "
-                "consent page was left unchecked). Run setup again and check it."
+                f"Setup needs every permission on Google's consent page. Not granted "
+                f"(left unchecked):{missing_lines}\n"
+                f"Run setup again and check all of them (or 'Select all')."
             )
         self._session = AuthorizedSession(self._credentials)
         return self._get_json(GCS_USERINFO_URL, "get the signed-in account").get("email")
@@ -343,17 +362,6 @@ class GcsApi:
             if p.get("lifecycleState") == "ACTIVE"
         ]
 
-    def get_billing_enabled(self, project_id: str) -> Optional[bool]:
-        """True or False, or None if billing could not be checked."""
-        response = self._session.get(GCS_BILLING_URL.format(project_id=project_id))
-        if response.status_code != 200:
-            logging.debug(
-                f"Could not check billing of {project_id} ({response.status_code}): "
-                f"{_error_text(response)}"
-            )
-            return None
-        return bool(response.json().get("billingEnabled", False))
-
     def select_project(self, project_id: str):
         # pylint: disable=import-outside-toplevel
         from google.cloud import storage
@@ -375,7 +383,7 @@ class GcsApi:
 
     def create_bucket(self, name: str, location: str):
         # pylint: disable=import-outside-toplevel
-        from google.api_core.exceptions import Conflict
+        from google.api_core.exceptions import Conflict, Forbidden
         from google.cloud import storage
 
         bucket = storage.Bucket(self._storage_client, name=name)
@@ -387,6 +395,19 @@ class GcsApi:
             self._storage_client.create_bucket(bucket, location=location)
         except Conflict as ex:
             raise InvalidCommandLineArgument(f"The bucket already exists: {name}") from ex
+        except Forbidden as ex:
+            # Billing is not checked before setup (it would need one more
+            # consent checkbox), so a project without billing fails here. The
+            # bucket is the first thing created, so nothing was created.
+            if "billing" not in str(ex).lower():
+                raise
+            raise InvalidCommandLineArgument(
+                f"Google requires a billing account to create a bucket, and project "
+                f"{self._project_id} does not have one ({ex.message}). Nothing was "
+                f"created.\n"
+                f"Link a billing account to the project in the Google Cloud console "
+                f"(Billing), or run setup again and choose another project."
+            ) from ex
 
     def is_key_creation_blocked(self) -> Optional[bool]:
         """True if an organization policy blocks service account key creation
@@ -554,7 +575,6 @@ class GcsCloudSetupProvider(CloudSetupProvider):
         self.utc_offset_seconds = utc_offset_seconds
 
         self._projects: list[GcsProject] = None
-        self._billing_enabled: dict[str, Optional[bool]] = {}
         self._buckets: list[GcsBucket] = None
         self._service_accounts: list[GcsServiceAccount] = None
         self._all_service_account_ids: list[str] = None
@@ -606,36 +626,19 @@ class GcsCloudSetupProvider(CloudSetupProvider):
             )
         return None
 
-    def _billing_text(self, project_id: str) -> str:
-        return {True: "billing on", False: "NO billing", None: "billing unknown"}[
-            self._billing_enabled.get(project_id)
-        ]
-
     def next_choice(self) -> Optional[SetupChoice]:
         if self.project is None:
             if self._projects is None:
                 self._projects = self.api.list_projects()
-                for p in self._projects:
-                    self._billing_enabled[p.project_id] = self.api.get_billing_enabled(
-                        p.project_id
-                    )
-            default_project = next(
-                (p for p in self._projects if self._billing_enabled[p.project_id]),
-                self._projects[0] if self._projects else None,
-            )
+            # No default: billing is not checked (see GCS_REQUIRED_SCOPES), so
+            # the user chooses. A lone project is chosen without asking.
             return SetupChoice(
                 key="project",
                 title="Project",
                 items=[
-                    SetupChoiceItem(
-                        value=p.project_id,
-                        description=(
-                            f"{p.project_id} ({p.name}) - {self._billing_text(p.project_id)}"
-                        ),
-                    )
+                    SetupChoiceItem(value=p.project_id, description=f"{p.project_id} ({p.name})")
                     for p in self._projects
                 ],
-                default_value=default_project.project_id if default_project else None,
             )
 
         if self.bucket is None:
@@ -721,13 +724,6 @@ class GcsCloudSetupProvider(CloudSetupProvider):
             raise ValueError(f"Unexpected setup choice: {choice.key}")
 
     def check_plan(self):
-        if self.is_new_bucket and self._billing_enabled.get(self.project.project_id) is False:
-            raise InvalidCommandLineArgument(
-                f"The project has no billing account, which Google requires to create a "
-                f"bucket: {self.project.project_id}\n"
-                f"Link a billing account to the project in the Google Cloud console "
-                f"(Billing), or choose another project."
-            )
         if self.api.is_key_creation_blocked():
             raise InvalidCommandLineArgument(
                 f"An organization policy blocks creating service account keys in the "

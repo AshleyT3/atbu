@@ -40,7 +40,9 @@ from atbu.tools.backup.cloud_setup import (
 from atbu.tools.backup.cloud_setup_gcs import (
     GCS_PROPAGATION_RETRY_SECONDS,
     GCS_PROPAGATION_TIMEOUT_SECONDS,
+    GCS_REQUIRED_SCOPES,
     GCS_SERVICE_ACCOUNT_ROLES,
+    GCS_SIGN_IN_SCOPES,
     GcsApi,
     GcsBucket,
     GcsCloudSetupProvider,
@@ -55,10 +57,9 @@ from atbu.tools.backup.cloud_setup_gcs import (
 # Test data only.
 _STORAGE_DEF_NAME = "test_backup-01"
 _PROJECTS = [
-    GcsProject(project_id="test-project-nobilling", name="Test Project No Billing"),
+    GcsProject(project_id="test-project-00", name="Test Project 00"),
     GcsProject(project_id="test-project-01", name="Test Project 01"),
 ]
-_BILLING = {"test-project-nobilling": False, "test-project-01": True}
 _PACIFIC_UTC_OFFSET_SECONDS = -8 * 3600
 _FAKE_PRIVATE_KEY = "test-data-private-key"
 
@@ -100,9 +101,6 @@ class FakeGcsApi:
 
     def list_projects(self):
         return list(_PROJECTS)
-
-    def get_billing_enabled(self, project_id):
-        return _BILLING.get(project_id)
 
     def select_project(self, project_id):
         self.calls.append(("select_project", project_id))
@@ -188,10 +186,11 @@ def _creating_calls(api):
 
 def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     api = FakeGcsApi()
-    # Enter accepts each default: the project with billing, a generated bucket
+    # The second project (there is no default project), then Enter accepts
+    # each default: a generated bucket
     # name, the suggested location, a service account named after the storage
     # definition; then confirm.
-    _feed_input(monkeypatch, ["", "", "", "", "y"])
+    _feed_input(monkeypatch, ["2", "", "", "", "y"])
 
     completed, saved, provider = _run(api)
 
@@ -200,7 +199,9 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     # The summary fits a terminal of reasonable width.
     assert max(len(line) for line in output.splitlines()) <= 100
     assert "*** SETUP SUCCESS ***" in output
-    assert "test-project-nobilling (Test Project No Billing) - NO billing" in output
+    assert "  1) test-project-00 (Test Project 00)\n" in output
+    # Billing is not checked (it would need one more consent checkbox).
+    assert "billing" not in output.lower()
     assert provider.project.project_id == "test-project-01"
     bucket_name = provider.bucket
     assert re.fullmatch(r"atbu-[0-9a-f]{12}", bucket_name)
@@ -275,7 +276,7 @@ def test_other_service_accounts_not_offered(monkeypatch):
     )
     # The other account is not offered, and its name is refused as a new name
     # (it exists), so setup asks again.
-    _feed_input(monkeypatch, ["", "", "", "test-other-sa", "atbu-test-new-01", "y"])
+    _feed_input(monkeypatch, ["2", "", "", "test-other-sa", "atbu-test-new-01", "y"])
 
     completed, _, provider = _run(api)
 
@@ -299,7 +300,7 @@ def test_declined_sign_in_does_nothing(monkeypatch):
 
 def test_declined_creates_nothing(monkeypatch):
     api = FakeGcsApi()
-    _feed_input(monkeypatch, ["", "", "", "", "n"])
+    _feed_input(monkeypatch, ["2", "", "", "", "n"])
 
     completed, saved, _ = _run(api)
 
@@ -309,20 +310,31 @@ def test_declined_creates_nothing(monkeypatch):
     assert api.calls[-1] == "sign_out"
 
 
-def test_new_bucket_in_project_without_billing_refused(monkeypatch):
+def test_project_has_no_default(monkeypatch, capsys):
     api = FakeGcsApi()
-    _feed_input(monkeypatch, ["test-project-nobilling", "", "", ""])
+    # Enter at the project question asks again; then the first project.
+    _feed_input(monkeypatch, ["", "1", "", "", "", "y"])
 
-    with pytest.raises(InvalidCommandLineArgument, match="no billing account"):
+    completed, _, provider = _run(api)
+
+    assert completed
+    assert "Please choose one." in capsys.readouterr().out
+    assert provider.project.project_id == "test-project-00"
+
+
+def test_failure_after_sign_in_signs_out(monkeypatch):
+    api = FakeGcsApi(is_key_creation_blocked=True)
+    _feed_input(monkeypatch, ["2", "", "", ""])
+
+    with pytest.raises(InvalidCommandLineArgument):
         _run(api)
     assert _creating_calls(api) == []
-    # Signed out after a failure too.
     assert api.calls[-1] == "sign_out"
 
 
 def test_key_creation_blocked_by_policy_refused(monkeypatch):
     api = FakeGcsApi(is_key_creation_blocked=True)
-    _feed_input(monkeypatch, ["", "", "", ""])
+    _feed_input(monkeypatch, ["2", "", "", ""])
 
     with pytest.raises(InvalidCommandLineArgument, match="disableServiceAccountKeyCreation"):
         _run(api)
@@ -335,7 +347,7 @@ def test_service_account_with_most_keys_refused(monkeypatch):
         service_accounts=[GcsServiceAccount(email=sa_email, display_name="test")],
         key_counts={sa_email: 10},
     )
-    _feed_input(monkeypatch, ["", "", "", "atbu-test-sa-01"])
+    _feed_input(monkeypatch, ["2", "", "", "atbu-test-sa-01"])
 
     with pytest.raises(InvalidCommandLineArgument, match="10 keys"):
         _run(api)
@@ -346,7 +358,7 @@ def test_invalid_or_taken_bucket_name_asked_again(monkeypatch):
     api = FakeGcsApi(taken_bucket_names=["atbu-test-taken-01"])
     _feed_input(
         monkeypatch,
-        ["", "Invalid_Name", "atbu-test-taken-01", "atbu-test-free-01", "", "", "y"],
+        ["2", "Invalid_Name", "atbu-test-taken-01", "atbu-test-free-01", "", "", "y"],
     )
 
     completed, _, provider = _run(api)
@@ -637,3 +649,83 @@ def test_sign_out_when_not_signed_in_does_nothing(monkeypatch, capsys):
 
     assert posts == []
     assert capsys.readouterr().out == ""
+
+
+def test_sign_in_asks_for_narrow_scopes_only():
+    # Not cloud-platform, which would allow changing or deleting anything in
+    # the user's Google Cloud.
+    assert "https://www.googleapis.com/auth/cloud-platform" not in GCS_SIGN_IN_SCOPES
+    assert set(GCS_REQUIRED_SCOPES) <= set(GCS_SIGN_IN_SCOPES)
+
+
+class _FakeGrantedCredentials:
+    def __init__(self, granted_scopes):
+        self.granted_scopes = granted_scopes
+        self.refresh_token = "test-data-refresh-token"
+        self.token = "test-data-access-token"
+
+
+class _FakePartialGrantFlow:
+    """A sign-in where the user left a checkbox unchecked."""
+
+    def __init__(self, granted_scopes):
+        self.granted_scopes = granted_scopes
+
+    def run_local_server(self, **kwargs):
+        return _FakeGrantedCredentials(self.granted_scopes)
+
+
+def test_sign_in_with_unchecked_permission_names_it(monkeypatch):
+    # pylint: disable=import-outside-toplevel
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    granted = [s for s in GCS_SIGN_IN_SCOPES if s != cloud_setup_gcs.GCS_IAM_SCOPE]
+    monkeypatch.delenv("OAUTHLIB_RELAX_TOKEN_SCOPE", raising=False)
+    monkeypatch.setattr(
+        InstalledAppFlow,
+        "from_client_secrets_file",
+        lambda *args, **kwargs: _FakePartialGrantFlow(granted),
+    )
+    api = GcsApi(oauth_client_file="unused-test-file.json")
+
+    with pytest.raises(InvalidCommandLineArgument) as exc_info:
+        api.sign_in()
+    message = str(exc_info.value)
+    assert "Manage your Identity and Access Management (IAM) Policies" in message
+    assert "Cloud Storage" not in message
+    # The partial grant can still be revoked (setup signs out after a failure).
+    assert api._credentials is not None
+
+
+class _FakeStorageClient:
+    def __init__(self, error):
+        self.error = error
+
+    def create_bucket(self, bucket, location=None):
+        raise self.error
+
+
+@pytest.mark.parametrize("is_billing_error", [True, False], ids=["billing", "other"])
+def test_create_bucket_without_billing_is_a_clear_error(is_billing_error):
+    # pylint: disable=import-outside-toplevel
+    from google.api_core.exceptions import Forbidden
+
+    error_text = (
+        "Test: The billing account for the owning project is disabled."
+        if is_billing_error
+        else "Test: permission denied."
+    )
+    api = GcsApi(oauth_client_file="unused-test-file.json")
+    api._project_id = "test-project-00"
+    api._storage_client = _FakeStorageClient(Forbidden(error_text))
+
+    if is_billing_error:
+        with pytest.raises(InvalidCommandLineArgument) as exc_info:
+            api.create_bucket("atbu-test-bucket-01", "us-west1")
+        message = str(exc_info.value)
+        assert "requires a billing account" in message
+        assert "test-project-00" in message
+        assert "Nothing was created." in message
+    else:
+        with pytest.raises(Forbidden):
+            api.create_bucket("atbu-test-bucket-01", "us-west1")
