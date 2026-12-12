@@ -192,6 +192,15 @@ def suggest_location(utc_offset_seconds: int) -> str:
     return GCS_LOCATION_BY_UTC_OFFSET.get(hours, GCS_LOCATIONS[0][0])
 
 
+def _google_error_text(ex) -> str:
+    """Google's own text from a google.api_core exception, without the
+    request line (e.g., "POST https://...: ") its message starts with."""
+    for error in ex.errors:
+        if isinstance(error, dict) and error.get("message"):
+            return error["message"]
+    return ex.message
+
+
 def _error_text(response) -> str:
     try:
         return response.json()["error"]["message"]
@@ -403,7 +412,7 @@ class GcsApi:
                 raise
             raise InvalidCommandLineArgument(
                 f"Google requires a billing account to create a bucket, and project "
-                f"{self._project_id} does not have one ({ex.message}). Nothing was "
+                f"{self._project_id} does not have one ({_google_error_text(ex)}). Nothing was "
                 f"created.\n"
                 f"Link a billing account to the project in the Google Cloud console "
                 f"(Billing), or run setup again and choose another project."
@@ -787,9 +796,9 @@ class GcsCloudSetupProvider(CloudSetupProvider):
         print(f"Checking the backup credential (can take a minute or two)...")
         self.api.wait_for_key(client_email, private_key, self.bucket)
         print(f"Backup credential created: {GCS_SERVICE_ACCOUNT_ROLES_DESCRIPTION}.")
-        print(f"To revoke it, delete the key of service account")
-        print(f"'{self.service_account_email}' in the Google Cloud console")
-        print(f"(IAM & Admin > Service Accounts > Keys).")
+        print(f"To revoke it, delete the key of this service account in the Google Cloud")
+        print(f"console (IAM & Admin > Service Accounts > Keys):")
+        print(f"    {self.service_account_email}")
         return CloudSetupResult(
             interface=CONFIG_INTERFACE_TYPE_GOOGLE,
             provider="google_storage",

@@ -200,6 +200,8 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     assert max(len(line) for line in output.splitlines()) <= 100
     assert "*** SETUP SUCCESS ***" in output
     assert "  1) test-project-00 (Test Project 00)\n" in output
+    # The service account email (can be long) is on a line of its own.
+    assert f"\n    {_test_sa_email('atbu-test-backup-01')}\n" in output
     # Billing is not checked (it would need one more consent checkbox).
     assert "billing" not in output.lower()
     assert provider.project.project_id == "test-project-01"
@@ -711,20 +713,27 @@ def test_create_bucket_without_billing_is_a_clear_error(is_billing_error):
     from google.api_core.exceptions import Forbidden
 
     error_text = (
-        "Test: The billing account for the owning project is disabled."
+        "Test: The billing account for the owning project is disabled in state absent"
         if is_billing_error
         else "Test: permission denied."
     )
+    # Shaped like Google's: the message starts with the request line, and the
+    # details hold Google's own text.
+    error = Forbidden(
+        f"POST https://storage.example.com/b?project=test-project-00: {error_text}",
+        errors=[{"message": error_text, "reason": "test"}],
+    )
     api = GcsApi(oauth_client_file="unused-test-file.json")
     api._project_id = "test-project-00"
-    api._storage_client = _FakeStorageClient(Forbidden(error_text))
+    api._storage_client = _FakeStorageClient(error)
 
     if is_billing_error:
         with pytest.raises(InvalidCommandLineArgument) as exc_info:
             api.create_bucket("atbu-test-bucket-01", "us-west1")
         message = str(exc_info.value)
         assert "requires a billing account" in message
-        assert "test-project-00" in message
+        assert f"does not have one ({error_text}). Nothing was created." in message
+        assert "POST" not in message
         assert "Nothing was created." in message
     else:
         with pytest.raises(Forbidden):
