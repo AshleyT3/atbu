@@ -84,7 +84,10 @@ GCS_BUCKET_SETTINGS_DESCRIPTION = (
 # A new service account, role grant or key can take a minute or two to take
 # effect across Google.
 GCS_PROPAGATION_TIMEOUT_SECONDS = 180
-GCS_PROPAGATION_RETRY_SECONDS = 5
+GCS_PROPAGATION_RETRY_SECONDS = 2
+# While waiting, a line is printed at most this often so the user sees setup
+# is still working.
+GCS_PROPAGATION_MESSAGE_SECONDS = 5
 
 # Bucket locations offered. Any other region can be used by creating the
 # bucket in the console first and choosing it here.
@@ -175,6 +178,34 @@ def _error_text(response) -> str:
         return response.json()["error"]["message"]
     except Exception:  # pylint: disable=broad-except
         return response.text[:300]
+
+
+class _PropagationWaiter:
+    """Waits between retries of a call that fails until something new (a
+    service account, role or key) takes effect across Google. Retries every
+    GCS_PROPAGATION_RETRY_SECONDS, prints waiting_message at most every
+    GCS_PROPAGATION_MESSAGE_SECONDS, and times out after
+    GCS_PROPAGATION_TIMEOUT_SECONDS."""
+
+    def __init__(self, waiting_message: str):
+        self.waiting_message = waiting_message
+        self.start_time = time.monotonic()
+        self.last_message_time = None
+
+    def is_timed_out(self) -> bool:
+        return time.monotonic() - self.start_time > GCS_PROPAGATION_TIMEOUT_SECONDS
+
+    def wait(self):
+        now = time.monotonic()
+        if (
+            self.last_message_time is None
+            or now - self.last_message_time >= GCS_PROPAGATION_MESSAGE_SECONDS
+        ):
+            elapsed_seconds = int(now - self.start_time)
+            elapsed_text = f" ({elapsed_seconds} seconds)" if elapsed_seconds > 0 else ""
+            print(f"{self.waiting_message}{elapsed_text}")
+            self.last_message_time = now
+        time.sleep(GCS_PROPAGATION_RETRY_SECONDS)
 
 
 @dataclass
@@ -377,7 +408,7 @@ class GcsApi:
         from google.api_core.exceptions import BadRequest
 
         bucket = self._storage_client.bucket(bucket_name)
-        deadline = time.monotonic() + GCS_PROPAGATION_TIMEOUT_SECONDS
+        waiter = _PropagationWaiter("Waiting for the new service account to be ready...")
         while True:
             policy = bucket.get_iam_policy(requested_policy_version=3)
             for role in roles:
@@ -392,11 +423,10 @@ class GcsApi:
             except BadRequest as ex:
                 # A new service account can take a little while to be known
                 # to IAM ("does not exist").
-                if time.monotonic() > deadline:
+                if waiter.is_timed_out():
                     raise
                 logging.debug(f"Waiting for the service account to be known: {ex}")
-                print(f"Waiting for the new service account to take effect...")
-                time.sleep(GCS_PROPAGATION_RETRY_SECONDS)
+                waiter.wait()
 
     def create_service_account_key(self, email: str) -> tuple[str, str]:
         """Returns the new key's (client_email, private_key). No key file is
@@ -405,10 +435,17 @@ class GcsApi:
         import base64
         import json
 
-        response = self._session.post(
-            f"{GCS_SERVICE_ACCOUNTS_URL.format(project_id=self._project_id)}/{email}/keys",
-            json={},
-        )
+        url = f"{GCS_SERVICE_ACCOUNTS_URL.format(project_id=self._project_id)}/{email}/keys"
+        waiter = _PropagationWaiter("Waiting for the new service account to be ready...")
+        while True:
+            response = self._session.post(url, json={})
+            # 404: a new service account can take a little while to be known
+            # here, even after its bucket roles were added. No key was
+            # created, so retrying cannot create a second key.
+            if response.status_code != 404 or waiter.is_timed_out():
+                break
+            logging.debug(f"Waiting for the service account to be known: {_error_text(response)}")
+            waiter.wait()
         if response.status_code != 200:
             error_text = _error_text(response)
             if "disableServiceAccountKeyCreation" in error_text:
@@ -443,7 +480,7 @@ class GcsApi:
             scopes=[GCS_READ_ONLY_SCOPE],
         )
         sa_client = storage.Client(project=self._project_id, credentials=sa_credentials)
-        deadline = time.monotonic() + GCS_PROPAGATION_TIMEOUT_SECONDS
+        waiter = _PropagationWaiter("Waiting for the backup credential to be ready...")
         while True:
             try:
                 list(sa_client.list_blobs(bucket_name, max_results=1))
@@ -451,14 +488,13 @@ class GcsApi:
             except (RefreshError, Forbidden) as ex:
                 # RefreshError ("Invalid JWT Signature"): the new key is not
                 # known yet. Forbidden: the new roles are not in effect yet.
-                if time.monotonic() > deadline:
+                if waiter.is_timed_out():
                     raise InvalidCommandLineArgument(
                         f"The backup credential did not take effect within "
                         f"{GCS_PROPAGATION_TIMEOUT_SECONDS} seconds: {ex}"
                     ) from ex
                 logging.debug(f"Waiting for the backup credential: {ex}")
-                print(f"Waiting for the backup credential to take effect...")
-                time.sleep(GCS_PROPAGATION_RETRY_SECONDS)
+                waiter.wait()
 
 
 class GcsCloudSetupProvider(CloudSetupProvider):

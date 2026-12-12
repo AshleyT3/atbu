@@ -16,12 +16,14 @@ sign-in, no cloud, no keyring. Checks the questions, the plan, what is created,
 the bucket roles, and what is passed to save the storage definition.
 """
 
+import base64
+import json
 import re
 
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import cloud_setup, creds_cmdline
+from atbu.tools.backup import cloud_setup, cloud_setup_gcs, creds_cmdline
 from atbu.tools.backup.command_line import create_argparse
 from atbu.tools.backup.constants import (
     CONFIG_INTERFACE_TYPE_GOOGLE,
@@ -36,7 +38,10 @@ from atbu.tools.backup.cloud_setup import (
     save_cloud_storage_def,
 )
 from atbu.tools.backup.cloud_setup_gcs import (
+    GCS_PROPAGATION_RETRY_SECONDS,
+    GCS_PROPAGATION_TIMEOUT_SECONDS,
     GCS_SERVICE_ACCOUNT_ROLES,
+    GcsApi,
     GcsBucket,
     GcsCloudSetupProvider,
     GcsProject,
@@ -392,3 +397,96 @@ def test_gcs_without_oauth_client_file_refused(monkeypatch, tmp_path, client_fil
 
     with pytest.raises(InvalidCommandLineArgument, match="OAuth client file"):
         cloud_setup.handle_cloud(args)
+
+
+class _FakeTime:
+    """A clock that moves only when sleep() is called, so waits take no time."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, json_value: dict):
+        self.status_code = status_code
+        self._json_value = json_value
+        self.text = json.dumps(json_value)
+
+    def json(self) -> dict:
+        return self._json_value
+
+
+class _FakeKeySession:
+    """Answers key creation with 404 ("does not exist") not_found_count times,
+    then with a new key."""
+
+    def __init__(self, not_found_count: int):
+        self.not_found_count = not_found_count
+        self.post_count = 0
+
+    def post(self, url, **kwargs):
+        self.post_count += 1
+        if self.post_count <= self.not_found_count:
+            return _FakeResponse(
+                404, {"error": {"message": "Test: service account does not exist."}}
+            )
+        key_info = {"client_email": _TEST_SA_EMAIL, "private_key": _FAKE_PRIVATE_KEY}
+        private_key_data = base64.b64encode(json.dumps(key_info).encode("utf-8"))
+        return _FakeResponse(200, {"privateKeyData": private_key_data.decode("utf-8")})
+
+
+_TEST_SA_EMAIL = "atbu-test-01@test-project-01.iam.gserviceaccount.example"
+
+
+def _api_with_fake_key_session(monkeypatch, not_found_count: int):
+    fake_time = _FakeTime()
+    monkeypatch.setattr(cloud_setup_gcs, "time", fake_time)
+    api = GcsApi(oauth_client_file="unused-test-file.json")
+    api._session = _FakeKeySession(not_found_count=not_found_count)
+    api._project_id = "test-project-01"
+    return api, fake_time
+
+
+def test_key_creation_waits_for_new_service_account(monkeypatch, capsys):
+    api, fake_time = _api_with_fake_key_session(monkeypatch, not_found_count=4)
+
+    client_email, private_key = api.create_service_account_key(_TEST_SA_EMAIL)
+
+    assert (client_email, private_key) == (_TEST_SA_EMAIL, _FAKE_PRIVATE_KEY)
+    assert api._session.post_count == 5
+    assert fake_time.sleeps == [GCS_PROPAGATION_RETRY_SECONDS] * 4
+    assert "Waiting for the new service account to be ready..." in capsys.readouterr().out
+
+
+def test_key_creation_not_found_times_out(monkeypatch):
+    api, _ = _api_with_fake_key_session(monkeypatch, not_found_count=1000)
+
+    with pytest.raises(InvalidCommandLineArgument, match=r"\(404\).*does not exist"):
+        api.create_service_account_key(_TEST_SA_EMAIL)
+    max_post_count = GCS_PROPAGATION_TIMEOUT_SECONDS // GCS_PROPAGATION_RETRY_SECONDS + 2
+    assert api._session.post_count <= max_post_count
+
+
+def test_waiting_message_printed_at_most_every_few_seconds(monkeypatch, capsys):
+    fake_time = _FakeTime()
+    monkeypatch.setattr(cloud_setup_gcs, "time", fake_time)
+    waiter = cloud_setup_gcs._PropagationWaiter("Test: waiting...")
+
+    # 7 waits of 2 seconds, at 0, 2, ... 12 seconds: a message at 0, then at
+    # the first wait at least 5 seconds after the last message (6, then 12).
+    for _ in range(7):
+        waiter.wait()
+
+    assert capsys.readouterr().out.splitlines() == [
+        "Test: waiting...",
+        "Test: waiting... (6 seconds)",
+        "Test: waiting... (12 seconds)",
+    ]
