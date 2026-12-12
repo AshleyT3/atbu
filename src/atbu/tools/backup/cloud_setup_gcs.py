@@ -250,19 +250,30 @@ class GcsApi:
         # pylint: disable=import-outside-toplevel
         from google.auth.transport.requests import AuthorizedSession
         from google_auth_oauthlib.flow import InstalledAppFlow
+        from oauthlib.oauth2.rfc6749.errors import AccessDeniedError
 
         flow = InstalledAppFlow.from_client_secrets_file(
             self.oauth_client_file, scopes=GCS_SIGN_IN_SCOPES
         )
-        self._credentials = flow.run_local_server(
-            port=0,
-            # Always show the account chooser: never sign in silently.
-            prompt="select_account",
-            authorization_prompt_message=(
-                "If the browser did not open, open this address to sign in:\n{url}"
-            ),
-            success_message="Signed in. You can close this tab and return to atbu.",
-        )
+        try:
+            self._credentials = flow.run_local_server(
+                port=0,
+                # Always show the account chooser: never sign in silently.
+                prompt="select_account",
+                authorization_prompt_message=(
+                    "If the browser did not open, open this address to sign in:\n{url}"
+                ),
+                success_message="Signed in. You can close this tab and return to atbu.",
+            )
+        except AccessDeniedError as ex:
+            # Sent when the user clicks Cancel on Google's page, and possibly
+            # when access is blocked (e.g., by an administrator), so the
+            # message does not claim which.
+            description = f" {ex.description}" if ex.description else ""
+            raise InvalidCommandLineArgument(
+                f"Google sign-in was canceled, or access was denied "
+                f"({ex.error}).{description} Nothing was created."
+            ) from ex
         granted = self._credentials.granted_scopes or []
         if isinstance(granted, str):
             granted = granted.split()

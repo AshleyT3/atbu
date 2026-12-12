@@ -490,3 +490,49 @@ def test_waiting_message_printed_at_most_every_few_seconds(monkeypatch, capsys):
         "Test: waiting... (6 seconds)",
         "Test: waiting... (12 seconds)",
     ]
+
+
+class _FakeCanceledFlow:
+    """A sign-in where the user clicks Cancel on Google's page."""
+
+    def __init__(self, description: str):
+        self.description = description
+
+    def run_local_server(self, **kwargs):
+        # pylint: disable=import-outside-toplevel
+        from oauthlib.oauth2.rfc6749.errors import AccessDeniedError
+
+        raise AccessDeniedError(description=self.description)
+
+
+@pytest.mark.parametrize(
+    "description,expected_message",
+    [
+        (
+            "",
+            "Google sign-in was canceled, or access was denied (access_denied). "
+            "Nothing was created.",
+        ),
+        (
+            "Test: access blocked.",
+            "Google sign-in was canceled, or access was denied (access_denied). "
+            "Test: access blocked. Nothing was created.",
+        ),
+    ],
+)
+def test_canceled_sign_in_is_a_clear_error(monkeypatch, description, expected_message):
+    # pylint: disable=import-outside-toplevel
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    # sign_in sets this; restore it after the test.
+    monkeypatch.delenv("OAUTHLIB_RELAX_TOKEN_SCOPE", raising=False)
+    monkeypatch.setattr(
+        InstalledAppFlow,
+        "from_client_secrets_file",
+        lambda *args, **kwargs: _FakeCanceledFlow(description=description),
+    )
+    api = GcsApi(oauth_client_file="unused-test-file.json")
+
+    with pytest.raises(InvalidCommandLineArgument) as exc_info:
+        api.sign_in()
+    assert str(exc_info.value) == expected_message
