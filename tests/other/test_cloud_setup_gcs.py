@@ -33,13 +33,13 @@ from atbu.tools.backup.constants import (
     ENV_GCS_OAUTH_CLIENT_FILE,
 )
 from atbu.tools.backup.cloud_setup import (
+    CLOUD_PROPAGATION_RETRY_SECONDS,
+    CLOUD_PROPAGATION_TIMEOUT_SECONDS,
     CloudSetupResult,
     run_cloud_setup,
     save_cloud_storage_def,
 )
 from atbu.tools.backup.cloud_setup_gcs import (
-    GCS_PROPAGATION_RETRY_SECONDS,
-    GCS_PROPAGATION_TIMEOUT_SECONDS,
     GCS_REQUIRED_SCOPES,
     GCS_SERVICE_ACCOUNT_ROLES,
     GCS_SIGN_IN_SCOPES,
@@ -478,7 +478,7 @@ _TEST_SA_EMAIL = "atbu-test-01@test-project-01.iam.gserviceaccount.example"
 
 def _api_with_fake_key_session(monkeypatch, not_found_count: int):
     fake_time = _FakeTime()
-    monkeypatch.setattr(cloud_setup_gcs, "time", fake_time)
+    monkeypatch.setattr(cloud_setup, "time", fake_time)
     api = GcsApi(oauth_client_file="unused-test-file.json")
     api._session = _FakeKeySession(not_found_count=not_found_count)
     api._project_id = "test-project-01"
@@ -492,7 +492,7 @@ def test_key_creation_waits_for_new_service_account(monkeypatch, capsys):
 
     assert (client_email, private_key) == (_TEST_SA_EMAIL, _FAKE_PRIVATE_KEY)
     assert api._session.post_count == 5
-    assert fake_time.sleeps == [GCS_PROPAGATION_RETRY_SECONDS] * 4
+    assert fake_time.sleeps == [CLOUD_PROPAGATION_RETRY_SECONDS] * 4
     assert "Waiting for the new service account to be ready..." in capsys.readouterr().out
 
 
@@ -501,14 +501,14 @@ def test_key_creation_not_found_times_out(monkeypatch):
 
     with pytest.raises(InvalidCommandLineArgument, match=r"\(404\).*does not exist"):
         api.create_service_account_key(_TEST_SA_EMAIL)
-    max_post_count = GCS_PROPAGATION_TIMEOUT_SECONDS // GCS_PROPAGATION_RETRY_SECONDS + 2
+    max_post_count = CLOUD_PROPAGATION_TIMEOUT_SECONDS // CLOUD_PROPAGATION_RETRY_SECONDS + 2
     assert api._session.post_count <= max_post_count
 
 
 def test_waiting_message_printed_at_most_every_few_seconds(monkeypatch, capsys):
     fake_time = _FakeTime()
-    monkeypatch.setattr(cloud_setup_gcs, "time", fake_time)
-    waiter = cloud_setup_gcs._PropagationWaiter("Test: waiting...")
+    monkeypatch.setattr(cloud_setup, "time", fake_time)
+    waiter = cloud_setup.PropagationWaiter("Test: waiting...")
 
     # 7 waits of 2 seconds, at 0, 2, ... 12 seconds: a message at 0, then at
     # the first wait at least 5 seconds after the last message (6, then 12).

@@ -26,6 +26,7 @@ destination. Setup only creates resources, or uses existing ones as they are.
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
@@ -34,6 +35,41 @@ from atbu.mp_pipeline.mp_global import switch_to_non_queued_logging
 
 from atbu.common.exception import InvalidCommandLineArgument
 from .constants import *
+
+# Something new in the cloud (e.g., a service account, a role grant, or a key)
+# can take a minute or two to take effect across the provider.
+CLOUD_PROPAGATION_TIMEOUT_SECONDS = 180
+CLOUD_PROPAGATION_RETRY_SECONDS = 2
+# While waiting, a line is printed at most this often so the user sees setup
+# is still working.
+CLOUD_PROPAGATION_MESSAGE_SECONDS = 5
+
+
+class PropagationWaiter:
+    """Waits between retries of a call that fails until something new takes
+    effect in the cloud. Retries every CLOUD_PROPAGATION_RETRY_SECONDS, prints
+    waiting_message at most every CLOUD_PROPAGATION_MESSAGE_SECONDS, and times
+    out after CLOUD_PROPAGATION_TIMEOUT_SECONDS."""
+
+    def __init__(self, waiting_message: str):
+        self.waiting_message = waiting_message
+        self.start_time = time.monotonic()
+        self.last_message_time = None
+
+    def is_timed_out(self) -> bool:
+        return time.monotonic() - self.start_time > CLOUD_PROPAGATION_TIMEOUT_SECONDS
+
+    def wait(self):
+        now = time.monotonic()
+        if (
+            self.last_message_time is None
+            or now - self.last_message_time >= CLOUD_PROPAGATION_MESSAGE_SECONDS
+        ):
+            elapsed_seconds = int(now - self.start_time)
+            elapsed_text = f" ({elapsed_seconds} seconds)" if elapsed_seconds > 0 else ""
+            print(f"{self.waiting_message}{elapsed_text}")
+            self.last_message_time = now
+        time.sleep(CLOUD_PROPAGATION_RETRY_SECONDS)
 
 
 @dataclass

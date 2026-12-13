@@ -43,8 +43,10 @@ from atbu.common.exception import InvalidCommandLineArgument
 
 from .constants import *
 from .cloud_setup import (
+    CLOUD_PROPAGATION_TIMEOUT_SECONDS,
     CloudSetupProvider,
     CloudSetupResult,
+    PropagationWaiter,
     SetupAnswer,
     SetupChoice,
     SetupChoiceItem,
@@ -99,14 +101,6 @@ GCS_BUCKET_NAME_RANDOM_BYTES = 6
 GCS_BUCKET_SETTINGS_DESCRIPTION = (
     "Standard class, uniform bucket-level access, public access prevented"
 )
-
-# A new service account, role grant or key can take a minute or two to take
-# effect across Google.
-GCS_PROPAGATION_TIMEOUT_SECONDS = 180
-GCS_PROPAGATION_RETRY_SECONDS = 2
-# While waiting, a line is printed at most this often so the user sees setup
-# is still working.
-GCS_PROPAGATION_MESSAGE_SECONDS = 5
 
 # Bucket locations offered. Any other region can be used by creating the
 # bucket in the console first and choosing it here.
@@ -206,34 +200,6 @@ def _error_text(response) -> str:
         return response.json()["error"]["message"]
     except Exception:  # pylint: disable=broad-except
         return response.text[:300]
-
-
-class _PropagationWaiter:
-    """Waits between retries of a call that fails until something new (a
-    service account, role or key) takes effect across Google. Retries every
-    GCS_PROPAGATION_RETRY_SECONDS, prints waiting_message at most every
-    GCS_PROPAGATION_MESSAGE_SECONDS, and times out after
-    GCS_PROPAGATION_TIMEOUT_SECONDS."""
-
-    def __init__(self, waiting_message: str):
-        self.waiting_message = waiting_message
-        self.start_time = time.monotonic()
-        self.last_message_time = None
-
-    def is_timed_out(self) -> bool:
-        return time.monotonic() - self.start_time > GCS_PROPAGATION_TIMEOUT_SECONDS
-
-    def wait(self):
-        now = time.monotonic()
-        if (
-            self.last_message_time is None
-            or now - self.last_message_time >= GCS_PROPAGATION_MESSAGE_SECONDS
-        ):
-            elapsed_seconds = int(now - self.start_time)
-            elapsed_text = f" ({elapsed_seconds} seconds)" if elapsed_seconds > 0 else ""
-            print(f"{self.waiting_message}{elapsed_text}")
-            self.last_message_time = now
-        time.sleep(GCS_PROPAGATION_RETRY_SECONDS)
 
 
 @dataclass
@@ -481,7 +447,7 @@ class GcsApi:
         from google.api_core.exceptions import BadRequest
 
         bucket = self._storage_client.bucket(bucket_name)
-        waiter = _PropagationWaiter("Waiting for the new service account to be ready...")
+        waiter = PropagationWaiter("Waiting for the new service account to be ready...")
         while True:
             policy = bucket.get_iam_policy(requested_policy_version=3)
             for role in roles:
@@ -509,7 +475,7 @@ class GcsApi:
         import json
 
         url = f"{GCS_SERVICE_ACCOUNTS_URL.format(project_id=self._project_id)}/{email}/keys"
-        waiter = _PropagationWaiter("Waiting for the new service account to be ready...")
+        waiter = PropagationWaiter("Waiting for the new service account to be ready...")
         while True:
             response = self._session.post(url, json={})
             # 404: a new service account can take a little while to be known
@@ -553,7 +519,7 @@ class GcsApi:
             scopes=[GCS_READ_ONLY_SCOPE],
         )
         sa_client = storage.Client(project=self._project_id, credentials=sa_credentials)
-        waiter = _PropagationWaiter("Waiting for the backup credential to be ready...")
+        waiter = PropagationWaiter("Waiting for the backup credential to be ready...")
         while True:
             try:
                 list(sa_client.list_blobs(bucket_name, max_results=1))
@@ -564,7 +530,7 @@ class GcsApi:
                 if waiter.is_timed_out():
                     raise InvalidCommandLineArgument(
                         f"The backup credential did not take effect within "
-                        f"{GCS_PROPAGATION_TIMEOUT_SECONDS} seconds: {ex}"
+                        f"{CLOUD_PROPAGATION_TIMEOUT_SECONDS} seconds: {ex}"
                     ) from ex
                 logging.debug(f"Waiting for the backup credential: {ex}")
                 waiter.wait()
