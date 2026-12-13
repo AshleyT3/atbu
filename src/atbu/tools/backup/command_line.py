@@ -1366,8 +1366,9 @@ Set up a cloud backup destination, guided step by step:
     3. Review what setup will do, and confirm. Nothing is created before you
        confirm, and nothing is ever deleted or overwritten.
     4. Setup creates what you chose, plus a credential limited to the chosen
-       container (Azure) or bucket (Google Cloud): it can read, create and
-       list backup files, but cannot overwrite or delete them.
+       container (Azure) or bucket (Google Cloud, AWS): it can read, create
+       and list backup files, but cannot delete them, or overwrite them (AWS:
+       versioning keeps an overwritten file's old version).
     5. The storage definition is saved with that credential (in your OS
        keyring), and you choose whether backups are encrypted.
 
@@ -1381,6 +1382,7 @@ Examples:
     {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup
     {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup --credential-years 2
     {ATBU_PROGRAM_NAME} cloud setup my-gcs-backup --provider {CLOUD_PROVIDER_GCS} --oauth-client-file <path>
+    {ATBU_PROGRAM_NAME} cloud setup my-aws-backup --provider {CLOUD_PROVIDER_AWS}
 """,
     )
     parser_cloud_setup.add_argument(
@@ -1401,7 +1403,7 @@ Examples:
         default=None,
         help=f"""How many years the backup credential is valid. Default: 5. It can be
 revoked at any time (setup shows how). Azure only: a {CLOUD_PROVIDER_GCS} service account
-key does not expire.""",
+key and an {CLOUD_PROVIDER_AWS} access key do not expire.""",
     )
     parser_cloud_setup.add_argument(
         "--oauth-client-file",

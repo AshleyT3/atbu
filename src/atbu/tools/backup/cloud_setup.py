@@ -386,6 +386,19 @@ def handle_cloud(args):
             storage_def_name=storage_def_name,
             api=GcsApi(oauth_client_file=oauth_client_file),
         )
+    elif args.provider == CLOUD_PROVIDER_AWS:
+        if args.credential_years is not None:
+            logging.warning(
+                f"WARNING: --credential-years is ignored for {CLOUD_PROVIDER_AWS}: "
+                f"access keys do not expire. They can be revoked at any time "
+                f"(setup shows how)."
+            )
+        from .cloud_setup_aws import AwsApi, AwsCloudSetupProvider
+
+        provider = AwsCloudSetupProvider(
+            storage_def_name=storage_def_name,
+            api=AwsApi(),
+        )
     else:
         raise InvalidCommandLineArgument(f"Unsupported cloud provider: {args.provider}")
 

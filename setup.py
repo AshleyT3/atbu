@@ -74,6 +74,7 @@ Documentation: https://atbu.readthedocs.io/en/latest/
         "pwinput >= 1.0.3",
         "keyring >= 25.5.0",
         "apache-libcloud >= 3.8.0",
+        "boto3 >= 1.44.0",
         "azure-storage-blob >= 12.24.0",
         "azure-identity >= 1.27.1",
         "azure-identity-broker >= 1.3.0; sys_platform == 'win32'",
