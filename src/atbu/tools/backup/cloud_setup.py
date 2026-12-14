@@ -284,7 +284,13 @@ def run_cloud_setup(
             print(f"Setup canceled. Nothing was created.")
             return False
 
-        result = provider.apply()
+        try:
+            result = provider.apply()
+        except KeyboardInterrupt:
+            print()
+            print(f"Stopped while creating. Anything already created is kept (atbu never")
+            print(f"deletes): see the plan above.")
+            raise
     finally:
         # The sign-in is needed only to create the cloud resources: remove
         # atbu's access to the account as soon as that is done, whether setup
@@ -450,6 +456,16 @@ def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> C
 
 
 def handle_cloud(args):
+    try:
+        return _handle_cloud(args)
+    except KeyboardInterrupt:
+        # Ctrl+C: stop without a traceback.
+        print()
+        print(f"Stopped.")
+        return 1
+
+
+def _handle_cloud(args):
     if args.subcmd not in (
         CLOUD_SUBCMD_SETUP,
         CLOUD_SUBCMD_CREATE,

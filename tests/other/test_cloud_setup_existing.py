@@ -792,6 +792,68 @@ def test_setup_way_2_enter_stops(monkeypatch, tmp_path, capsys):
     assert runs == []
 
 
+def _handle_cloud_catching_ctrl_c(args):
+    # A Ctrl+C that escapes would stop pytest itself: fail the test instead.
+    try:
+        return cloud_setup.handle_cloud(args)
+    except KeyboardInterrupt:
+        pytest.fail("Ctrl+C was not handled: a traceback would be shown.")
+
+
+def test_ctrl_c_stops_without_traceback(monkeypatch, capsys):
+    _no_name_check(monkeypatch)
+
+    def _ctrl_c(prompt=""):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr("builtins.input", _ctrl_c)
+    args = create_argparse().parse_args(["cloud", "setup", _STORAGE_DEF_NAME])
+
+    assert _handle_cloud_catching_ctrl_c(args) == 1
+
+    assert capsys.readouterr().out.endswith("\nStopped.\n")
+
+
+def test_ctrl_c_while_creating_says_what_is_kept(monkeypatch, capsys):
+    _no_name_check(monkeypatch)
+
+    class _Provider:
+        display_name = "Test"
+        signed_out = False
+
+        def sign_in(self):
+            return "test-user@example.com"
+
+        def next_choice(self):
+            return None
+
+        def check_plan(self):
+            pass
+
+        def describe_plan(self):
+            return ["Create test bucket."]
+
+        def apply(self):
+            raise KeyboardInterrupt()
+
+        def sign_out(self):
+            _Provider.signed_out = True
+
+    monkeypatch.setattr(
+        cloud_setup, "_create_setup_provider", lambda args, provider_name, storage_def_name: _Provider()
+    )
+    _feed_input(monkeypatch, ["y", "y"])
+    args = create_argparse().parse_args(["cloud", "create", _STORAGE_DEF_NAME, "--provider", "aws"])
+
+    assert _handle_cloud_catching_ctrl_c(args) == 1
+
+    output = capsys.readouterr().out
+    assert "Anything already created is kept" in output
+    assert output.endswith("\nStopped.\n")
+    # The sign-in is still removed.
+    assert _Provider.signed_out
+
+
 def test_add_command_passes_provider_and_file(monkeypatch, capsys):
     _no_name_check(monkeypatch)
     setups = []
