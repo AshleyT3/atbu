@@ -78,6 +78,8 @@ GCS_CLOUD_SHELL_URL = "https://shell.cloud.google.com"
 GCS_CONSOLE_URL = "https://console.cloud.google.com"
 # How often the Google script retries while a new service account propagates.
 GCS_SCRIPT_RETRY_SECONDS = 5
+# A service account's email is <id>@<project>.<this>.
+GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN = "iam.gserviceaccount.com"
 # Used when the PC's UTC offset suggests no location.
 AZURE_SCRIPT_DEFAULT_LOCATION = "eastus"
 
@@ -389,7 +391,7 @@ if [ -z "$PROJECT" ]; then
     exit 1
 fi
 echo "Project: $PROJECT"
-EMAIL="$SERVICE_ACCOUNT@$PROJECT.iam.gserviceaccount.com"
+EMAIL="$SERVICE_ACCOUNT@$PROJECT.{GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN}"
 
 if gcloud iam service-accounts describe "$EMAIL" --project="$PROJECT" >/dev/null 2>&1; then
     echo "Service account $SERVICE_ACCOUNT already exists, and is not changed. Change SERVICE_ACCOUNT." >&2

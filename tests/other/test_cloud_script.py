@@ -29,6 +29,7 @@ import pytest
 from atbu.common.exception import InvalidCommandLineArgument
 from atbu.tools.backup import creds_cmdline
 from atbu.tools.backup.cloud_script import (
+    GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN,
     credential_file_name,
     write_setup_script,
 )
@@ -96,7 +97,11 @@ exit 0
 """
 
 
-_GCS_EMAIL = "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.com"
+# The email the script builds for its service account, from Google's format.
+_GCS_MEMBER_EMAIL = f"atbu-atbu-test-script@test-project-01.{GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN}"
+# The email in the fake key file (test data, reserved domain): the credential
+# must take it from the key file.
+_GCS_EMAIL = "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.example"
 _GCS_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"
 
 # A fake 'gcloud' command, like the fake 'aws' command above. gcloud has no
@@ -120,7 +125,7 @@ case "$*" in
     "storage buckets describe"*) exit "$FAKE_BUCKET_EXISTS_EXIT" ;;
     "iam service-accounts keys create"*)
         # Like Google: a key file, its private key with newlines.
-        printf '%s' '{"type": "service_account", "project_id": "test-project-01", "client_email": "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.com", "private_key": "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"}' > "$5" ;;
+        printf '%s' '{"type": "service_account", "project_id": "test-project-01", "client_email": "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.example", "private_key": "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"}' > "$5" ;;
 esac
 exit 0
 """
@@ -614,7 +619,7 @@ def test_gcs_script_waits_for_new_service_account(tmp_path):
     # Seen in Cloud Shell: HTTPError 400: Service account ... does not exist.
     _, completed, calls, work, _ = _run_gcs_script(
         tmp_path,
-        binding_error=f"HTTPError 400: Service account {_GCS_EMAIL} does not exist.",
+        binding_error=f"HTTPError 400: Service account {_GCS_MEMBER_EMAIL} does not exist.",
     )
 
     assert completed.returncode == 0, completed.stderr
@@ -665,7 +670,7 @@ def test_gcs_script_creates_everything(tmp_path):
     # The roles, on the bucket only, for the new service account.
     for call, role in zip(calls[5:7], ("roles/storage.objectCreator", "roles/storage.objectViewer")):
         assert f"gs://{bucket}" in call and f"--role={role}" in call
-        assert f"--member=serviceAccount:{_GCS_EMAIL}" in call
+        assert f"--member=serviceAccount:{_GCS_MEMBER_EMAIL}" in call
     assert "test-data" not in completed.stdout + completed.stderr
     # Only the credential file is left: the key file Google wrote is gone.
     assert sorted(p.name for p in work.iterdir()) == [credential_file_name(_STORAGE_DEF_NAME)]
