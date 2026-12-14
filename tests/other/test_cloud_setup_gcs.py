@@ -420,7 +420,7 @@ def test_gcs_without_oauth_client_file_refused(monkeypatch, tmp_path, client_fil
     monkeypatch.setattr(
         creds_cmdline, "check_new_storage_def_name", lambda storage_def_name: storage_def_name
     )
-    command = ["cloud", "setup", _STORAGE_DEF_NAME, "--provider", "gcs"]
+    command = ["cloud", "create", _STORAGE_DEF_NAME, "--provider", "gcs"]
     if client_file is not None:
         command += ["--oauth-client-file", str(tmp_path / client_file)]
     args = create_argparse().parse_args(command)

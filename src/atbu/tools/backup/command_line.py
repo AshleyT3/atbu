@@ -1351,13 +1351,52 @@ are the potential values based on your selection for the above password type arg
         dest="subcmd",
         required=True,
     )
-    parser_cloud_setup = subparser_cloud.add_parser(
-        CLOUD_SUBCMD_SETUP,
-        parents=[parser_common],
-        formatter_class=argparse.RawTextHelpFormatter,
-        help="""Sign in to a cloud provider and set up a backup destination.""",
-        description=f"""
-Set up a cloud backup destination, guided step by step:
+    def _add_cloud_storage_def_name_argument(parser):
+        parser.add_argument(
+            "storage_def_name",
+            metavar="<storage-def-name>",
+            type=str,
+            help="The name of the new storage definition.",
+        )
+
+    def _add_cloud_provider_argument(parser):
+        parser.add_argument(
+            "--provider",
+            choices=CLOUD_PROVIDERS,
+            default=None,
+            help="The cloud provider. If not given, you are asked.",
+        )
+
+    def _add_cloud_create_arguments(parser):
+        parser.add_argument(
+            "--credential-years",
+            type=int,
+            default=None,
+            help=f"""How many years the backup credential is valid. Default: 5. It can be
+revoked at any time (setup shows how). Azure only: a {CLOUD_PROVIDER_GCS} service account
+key and an {CLOUD_PROVIDER_AWS} access key do not expire.""",
+        )
+        parser.add_argument(
+            "--oauth-client-file",
+            type=str,
+            default=None,
+            help=f"""For {CLOUD_PROVIDER_GCS}: the path to atbu's Google OAuth client file (a
+Desktop app client), used to sign you in. Default: the path in the
+{ENV_GCS_OAUTH_CLIENT_FILE} environment variable.""",
+        )
+
+    def _add_cloud_add_arguments(parser):
+        parser.add_argument(
+            "--file",
+            type=str,
+            default=None,
+            help="""A file holding the credential: an atbu credential file, a Google service
+account key .json, or an AWS access key .csv. If not given, you are asked
+for the credential (hidden input).""",
+        )
+
+    cloud_create_description = f"""
+atbu signs you in and creates everything, guided step by step:
 
     1. Sign in to the cloud provider. For Azure on Windows, the Windows account
        picker is shown; otherwise, the browser. You always choose the account.
@@ -1372,47 +1411,89 @@ Set up a cloud backup destination, guided step by step:
     5. The storage definition is saved with that credential (in your OS
        keyring), and you choose whether backups are encrypted.
 
-Your sign-in is used only during setup. Backups use only the limited
-credential, so they do not need you to sign in.
+Your sign-in is used only during setup, and removed when setup ends. Backups
+use only the limited credential. For a few minutes, atbu has broad access to
+your cloud account: if you prefer it never does, set up the cloud side in your
+provider's own site and use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'.
 
 Supported providers: {', '.join(CLOUD_PROVIDERS)}.
+"""
+    cloud_add_description = f"""
+Add a cloud backup destination from a credential you already have, limited to
+one bucket (or container) and made in your cloud provider's own site (for
+example, by hand in its portal). atbu never has broad access to your account.
+
+The credential can be:
+    - an atbu credential file (any provider);
+    - AWS: an access key ID and secret, or the .csv AWS offers when the key is
+      created;
+    - Azure: a container SAS, or the container's SAS URL;
+    - Google Cloud: a service account key .json file.
+
+Before anything is saved, atbu checks the credential can list the bucket. If
+the credential was read from a file, atbu then offers to delete the file.
+
+Supported providers: {', '.join(CLOUD_PROVIDERS)}.
+"""
+
+    parser_cloud_setup = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_SETUP,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Set up a cloud backup destination: asks which way, then guides you.""",
+        description=f"""
+Set up a cloud backup destination. You are asked which way:
+
+    1) atbu sets it up for you (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}').
+    2) You already have a credential (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}').
+
+See '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} -h' and '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} -h'.
 
 Examples:
 
-    {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup
-    {ATBU_PROGRAM_NAME} cloud setup my-cloud-backup --credential-years 2
-    {ATBU_PROGRAM_NAME} cloud setup my-gcs-backup --provider {CLOUD_PROVIDER_GCS} --oauth-client-file <path>
-    {ATBU_PROGRAM_NAME} cloud setup my-aws-backup --provider {CLOUD_PROVIDER_AWS}
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SETUP} my-cloud-backup
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SETUP} my-aws-backup --provider {CLOUD_PROVIDER_AWS}
 """,
     )
-    parser_cloud_setup.add_argument(
-        "storage_def_name",
-        metavar="<storage-def-name>",
-        type=str,
-        help="The name of the new storage definition.",
+    _add_cloud_storage_def_name_argument(parser_cloud_setup)
+    _add_cloud_provider_argument(parser_cloud_setup)
+    _add_cloud_create_arguments(parser_cloud_setup)
+    _add_cloud_add_arguments(parser_cloud_setup)
+
+    parser_cloud_create = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_CREATE,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Sign in to a cloud provider, and let atbu create a backup destination.""",
+        description=f"""{cloud_create_description}
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} my-cloud-backup
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} my-azure-backup --provider {CLOUD_PROVIDER_AZURE} --credential-years 2
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} my-gcs-backup --provider {CLOUD_PROVIDER_GCS} --oauth-client-file <path>
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} my-aws-backup --provider {CLOUD_PROVIDER_AWS}
+""",
     )
-    parser_cloud_setup.add_argument(
-        "--provider",
-        choices=CLOUD_PROVIDERS,
-        default=CLOUD_PROVIDER_AZURE,
-        help=f"""The cloud provider. Default: {CLOUD_PROVIDER_AZURE}.""",
+    _add_cloud_storage_def_name_argument(parser_cloud_create)
+    _add_cloud_provider_argument(parser_cloud_create)
+    _add_cloud_create_arguments(parser_cloud_create)
+
+    parser_cloud_add = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_ADD,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Add a cloud backup destination from a credential you already have.""",
+        description=f"""{cloud_add_description}
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} my-cloud-backup
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} my-aws-backup --file <path to the access key .csv>
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} my-gcs-backup --file <path to the key .json>
+""",
     )
-    parser_cloud_setup.add_argument(
-        "--credential-years",
-        type=int,
-        default=None,
-        help=f"""How many years the backup credential is valid. Default: 5. It can be
-revoked at any time (setup shows how). Azure only: a {CLOUD_PROVIDER_GCS} service account
-key and an {CLOUD_PROVIDER_AWS} access key do not expire.""",
-    )
-    parser_cloud_setup.add_argument(
-        "--oauth-client-file",
-        type=str,
-        default=None,
-        help=f"""For {CLOUD_PROVIDER_GCS}: the path to atbu's Google OAuth client file (a
-Desktop app client), used to sign you in. Default: the path in the
-{ENV_GCS_OAUTH_CLIENT_FILE} environment variable.""",
-    )
+    _add_cloud_storage_def_name_argument(parser_cloud_add)
+    _add_cloud_provider_argument(parser_cloud_add)
+    _add_cloud_add_arguments(parser_cloud_add)
     parser_cloud.set_defaults(func=handle_cloud)
 
     #

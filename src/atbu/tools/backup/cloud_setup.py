@@ -293,6 +293,11 @@ def run_cloud_setup(
 
     save_storage_def_func(storage_def_name, result)
     logging.debug(f"Cloud setup of '{storage_def_name}' completed.")
+    print_setup_success(storage_def_name)
+    return True
+
+
+def print_setup_success(storage_def_name: str):
     example_source = "C:\\MyData" if sys.platform == "win32" else "~/MyData"
     dest = f"storage-def:{storage_def_name}"
     print()
@@ -314,7 +319,6 @@ def run_cloud_setup(
     print()
     print(f"    Verify every file of the last backup:")
     print(f"        {ATBU_PROGRAM_NAME} verify {dest} backup:last files:*")
-    return True
 
 
 def save_cloud_storage_def(storage_def_name: str, result: CloudSetupResult):
@@ -340,30 +344,66 @@ def save_cloud_storage_def(storage_def_name: str, result: CloudSetupResult):
     )
 
 
-def handle_cloud(args):
-    if args.subcmd != CLOUD_SUBCMD_SETUP:
-        raise InvalidCommandLineArgument(f"Unknown cloud command: {args.subcmd}")
+CLOUD_PROVIDER_DISPLAY_NAMES = {
+    CLOUD_PROVIDER_AZURE: "Azure",
+    CLOUD_PROVIDER_GCS: "Google Cloud",
+    CLOUD_PROVIDER_AWS: "AWS",
+}
 
-    # Disable MP queued logging to ensure any console
-    # logging is in sync with print statements.
-    switch_to_non_queued_logging()
+# The ways to set up a cloud backup destination ('cloud setup' asks which).
+SETUP_WAY_CREATE = "create"
+SETUP_WAY_ADD = "add"
 
+
+def prompt_for_provider() -> str:
+    # No default: the user chooses.
+    return prompt_for_choice(
+        SetupChoice(
+            key="provider",
+            title="Cloud provider",
+            items=[
+                SetupChoiceItem(value=p, description=f"{CLOUD_PROVIDER_DISPLAY_NAMES[p]} ({p})")
+                for p in CLOUD_PROVIDERS
+            ],
+        )
+    ).value
+
+
+def prompt_for_setup_way(storage_def_name: str) -> str:
+    """Ask how to set up the cloud side. No default: it is a security choice."""
+    print(f"How do you want to set up the cloud side of '{storage_def_name}'?")
+    print()
+    print(f"  1) atbu sets it up for you: you sign in, and atbu creates the bucket (or")
+    print(f"     container) and a credential limited to it. Easiest, but atbu will have")
+    print(f"     broad access to your cloud account for a few minutes.")
+    print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} <name>)")
+    print()
+    print(f"  2) You already have a credential limited to a bucket (or container), made")
+    print(f"     in your cloud provider's own site, for example by hand in its portal:")
+    print(f"     enter it. atbu never has broad access to your account.")
+    print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name>)")
+    print()
+    ways = {"1": SETUP_WAY_CREATE, "2": SETUP_WAY_ADD}
+    while True:
+        a = input("Choose 1 or 2: ").strip()
+        if a in ways:
+            print()
+            return ways[a]
+        print("Please choose 1 or 2.")
+
+
+def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> CloudSetupProvider:
     # pylint: disable=import-outside-toplevel
-    from .creds_cmdline import check_new_storage_def_name
-
-    # Check the name before signing in so a bad name fails early.
-    storage_def_name = check_new_storage_def_name(storage_def_name=args.storage_def_name)
-
-    if args.provider == CLOUD_PROVIDER_AZURE:
+    if provider_name == CLOUD_PROVIDER_AZURE:
         # Imported here: the Azure management packages are slow to import and
         # only needed for setup.
         from .cloud_setup_azure import AzureCloudSetupProvider
 
-        provider = AzureCloudSetupProvider(
+        return AzureCloudSetupProvider(
             storage_def_name=storage_def_name,
             credential_years=args.credential_years,
         )
-    elif args.provider == CLOUD_PROVIDER_GCS:
+    if provider_name == CLOUD_PROVIDER_GCS:
         oauth_client_file = args.oauth_client_file or os.getenv(ENV_GCS_OAUTH_CLIENT_FILE)
         if not oauth_client_file:
             raise InvalidCommandLineArgument(
@@ -382,11 +422,11 @@ def handle_cloud(args):
             )
         from .cloud_setup_gcs import GcsApi, GcsCloudSetupProvider
 
-        provider = GcsCloudSetupProvider(
+        return GcsCloudSetupProvider(
             storage_def_name=storage_def_name,
             api=GcsApi(oauth_client_file=oauth_client_file),
         )
-    elif args.provider == CLOUD_PROVIDER_AWS:
+    if provider_name == CLOUD_PROVIDER_AWS:
         if args.credential_years is not None:
             logging.warning(
                 f"WARNING: --credential-years is ignored for {CLOUD_PROVIDER_AWS}: "
@@ -395,15 +435,50 @@ def handle_cloud(args):
             )
         from .cloud_setup_aws import AwsApi, AwsCloudSetupProvider
 
-        provider = AwsCloudSetupProvider(
+        return AwsCloudSetupProvider(
             storage_def_name=storage_def_name,
             api=AwsApi(),
         )
-    else:
-        raise InvalidCommandLineArgument(f"Unsupported cloud provider: {args.provider}")
+    raise InvalidCommandLineArgument(f"Unsupported cloud provider: {provider_name}")
 
+
+def handle_cloud(args):
+    if args.subcmd not in (CLOUD_SUBCMD_SETUP, CLOUD_SUBCMD_CREATE, CLOUD_SUBCMD_ADD):
+        raise InvalidCommandLineArgument(f"Unknown cloud command: {args.subcmd}")
+
+    # Disable MP queued logging to ensure any console
+    # logging is in sync with print statements.
+    switch_to_non_queued_logging()
+
+    # pylint: disable=import-outside-toplevel
+    from .creds_cmdline import check_new_storage_def_name
+
+    # Check the name before anything else so a bad name fails early.
+    storage_def_name = check_new_storage_def_name(storage_def_name=args.storage_def_name)
+
+    if args.subcmd == CLOUD_SUBCMD_CREATE:
+        way = SETUP_WAY_CREATE
+    elif args.subcmd == CLOUD_SUBCMD_ADD:
+        way = SETUP_WAY_ADD
+    else:
+        way = prompt_for_setup_way(storage_def_name)
+
+    if way == SETUP_WAY_ADD:
+        from .cloud_setup_existing import ExistingCredentialSetup
+
+        is_saved = ExistingCredentialSetup(
+            storage_def_name=storage_def_name,
+            save_storage_def_func=save_cloud_storage_def,
+            provider=args.provider,
+            file_path=getattr(args, "file", None),
+        ).run()
+        if is_saved:
+            print_setup_success(storage_def_name)
+        return
+
+    provider_name = args.provider or prompt_for_provider()
     run_cloud_setup(
-        provider=provider,
+        provider=_create_setup_provider(args, provider_name, storage_def_name),
         storage_def_name=storage_def_name,
         save_storage_def_func=save_cloud_storage_def,
     )
