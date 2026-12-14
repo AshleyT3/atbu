@@ -471,12 +471,24 @@ def _handle_cloud(args):
         CLOUD_SUBCMD_CREATE,
         CLOUD_SUBCMD_ADD,
         CLOUD_SUBCMD_SCRIPT,
+        CLOUD_SUBCMD_SET_CREDENTIAL,
     ):
         raise InvalidCommandLineArgument(f"Unknown cloud command: {args.subcmd}")
 
     # Disable MP queued logging to ensure any console
     # logging is in sync with print statements.
     switch_to_non_queued_logging()
+
+    if args.subcmd == CLOUD_SUBCMD_SET_CREDENTIAL:
+        # pylint: disable=import-outside-toplevel
+        from .cloud_set_credential import CredentialReplacement
+
+        # An existing storage definition: its name is not checked as a new one.
+        is_replaced = CredentialReplacement(
+            storage_def_name=args.storage_def_name,
+            file_path=args.file,
+        ).run()
+        return 0 if is_replaced else 1
 
     # pylint: disable=import-outside-toplevel
     from .creds_cmdline import check_new_storage_def_name

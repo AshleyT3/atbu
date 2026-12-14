@@ -1543,6 +1543,49 @@ Examples:
     _add_cloud_storage_def_name_argument(parser_cloud_script)
     _add_cloud_provider_argument(parser_cloud_script)
     _add_cloud_script_arguments(parser_cloud_script)
+
+    parser_cloud_set_credential = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_SET_CREDENTIAL,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Replace a cloud backup destination's credential (key and secret).""",
+        description=f"""
+Replace the credential of a cloud backup destination, for example after
+rotating an AWS access key, or when an Azure SAS expires. The new credential
+is read as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}' reads one:
+
+    - an atbu credential file (any provider);
+    - AWS: an access key ID and secret, or the .csv AWS offers when the key is
+      created;
+    - Azure: the container's "Blob SAS URL" or "Blob SAS token";
+    - Google Cloud: a service account key .json file.
+
+It must be for the same bucket (or container): a credential for another is
+refused. It is checked before anything is saved. Only the credential changes
+(the key, e.g., an AWS access key ID, and the secret); the backup encryption
+key and everything else stay. The old credential still works until you
+revoke it in your cloud provider's site: atbu says where.
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SET_CREDENTIAL} my-aws-backup
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SET_CREDENTIAL} my-aws-backup --file <path to the access key .csv>
+""",
+    )
+    parser_cloud_set_credential.add_argument(
+        "storage_def_name",
+        metavar="<storage-def-name>",
+        type=str,
+        help="The name of the storage definition whose credential is replaced.",
+    )
+    parser_cloud_set_credential.add_argument(
+        "--file",
+        type=str,
+        default=None,
+        help="""A file holding the new credential: an atbu credential file, a Google
+service account key .json, or an AWS access key .csv. If not given, you are
+asked for the credential (hidden input).""",
+    )
     parser_cloud.set_defaults(func=handle_cloud)
 
     #

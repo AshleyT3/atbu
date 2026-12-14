@@ -18,6 +18,8 @@ import json
 import os
 import logging
 import re
+from dataclasses import dataclass
+from typing import Optional
 from send2trash import send2trash
 
 from atbu.common.util_helpers import get_trash_bin_name, prompt_YN
@@ -714,6 +716,167 @@ that newly imported configuration.
     logging.info(f"The storage definition '{storage_def_name}' was deleted.")
 
 
+@dataclass
+class OpenedStorageCredentials:
+    """A storage definition's credentials, read and unprotected, ready to be
+    changed and saved back by save_storage_credentials."""
+
+    storage_def_name: str
+    storage_atbu_cfg: AtbuConfig
+    storage_def_dict: dict
+    cred_set: StorageDefCredentialSet
+    # True if the credentials are in the keyring, False if in the storage
+    # definition's configuration (e.g., a local destination's own).
+    is_keyring: bool
+
+
+def open_storage_credentials(storage_def_name: str) -> OpenedStorageCredentials:
+    """Read a storage definition's credentials and unprotect them (asking
+    for the backup password if they are protected by one)."""
+    storage_atbu_cfg: AtbuConfig
+    if not is_existing_filesystem_storage_path(storage_location=storage_def_name):
+        #
+        # Storage definition is not a filesystem storage.
+        # It must therefore be a storage-def-specifier or
+        # simply/directly the storage_def_name itself.
+        # Resolve to a storage_def_name...
+        #
+        parsed_name = parse_storage_def_specifier(storage_location=storage_def_name)
+        if parsed_name is not None:
+            storage_def_name = parsed_name
+        storage_atbu_cfg, _, _ = AtbuConfig.access_cloud_storage_config(
+            storage_def_name=storage_def_name,
+            must_exist=False,
+            create_if_not_exist=False,
+        )
+    else:
+        #
+        # Filesystem storage.
+        #
+        storage_atbu_cfg, storage_def_name, _ = AtbuConfig.access_filesystem_storage_config(
+            storage_location_path=storage_def_name,
+            resolve_storage_def_secrets=False,
+            create_if_not_exist=True,
+            prompt_to_create=True,
+        )
+
+    switch_to_non_queued_logging()
+
+    if storage_atbu_cfg is None:
+        raise StorageDefinitionNotFoundError(
+            f"The storage definition '{storage_def_name}' was not found."
+        )
+
+    storage_def_dict = storage_atbu_cfg.get_storage_def_dict(
+        storage_def_name=storage_def_name,
+        must_exist=True,
+    )
+
+    cred_set = StorageDefCredentialSet(
+        storage_def_name=storage_def_name,
+        storage_def_dict=storage_def_dict,
+    )
+
+    cred_set.populate()
+    # Credentials are saved back where they are: in the keyring, or in the
+    # storage definition's configuration (e.g., a local destination's own
+    # configuration). Saving to the keyring a credential which is in the
+    # configuration would leave the configuration unchanged, and could
+    # overwrite another storage definition's keyring entry of the same name.
+    is_in_keyring_list = [
+        sdc.affected_section[sdc.affected_section_key]
+        == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
+        for sdc in cred_set.storage_def_creds
+    ]
+    if any(is_in_keyring_list) and not all(is_in_keyring_list):
+        raise InvalidStateError(
+            f"The credentials of '{storage_def_name}' are not all in the same "
+            f"place (keyring or configuration)."
+        )
+    cred_set.unprotect()
+    return OpenedStorageCredentials(
+        storage_def_name=storage_def_name,
+        storage_atbu_cfg=storage_atbu_cfg,
+        storage_def_dict=storage_def_dict,
+        cred_set=cred_set,
+        is_keyring=all(is_in_keyring_list),
+    )
+
+
+def save_storage_credentials(opened: OpenedStorageCredentials, is_driver_key_changed: bool):
+    """Protect and save the credentials back where they were read from."""
+    storage_atbu_cfg = opened.storage_atbu_cfg
+    print(f"Storing credentials...")
+    opened.cred_set.protect()
+    if opened.is_keyring:
+        is_wrapped_changed = opened.cred_set.save()
+        print(f"Credentials stored.")
+        if is_wrapped_changed or is_driver_key_changed:
+            # A wrapped credential (see KEYRING_MAX_UNWRAPPED_CREDENTIAL_CHARS)
+            # was rewrapped with a new key kept in the keyring, or the driver's
+            # key was changed, so the configuration is saved too.
+            print(f"Saving {storage_atbu_cfg.path}")
+            storage_atbu_cfg.save_config_file()
+            print(f"{storage_atbu_cfg.path} has been saved.")
+    else:
+        opened.cred_set.save_to_config()
+        print(f"Saving {storage_atbu_cfg.path}")
+        storage_atbu_cfg.save_config_file()
+        print(f"{storage_atbu_cfg.path} has been saved.")
+
+
+def replace_storage_credential(
+    storage_def_name: str,
+    secret: CredentialByteArray,
+    key: Optional[str] = None,
+):
+    """Replace a cloud storage definition's secret and, if key is given, its
+    key (e.g., an AWS access key ID). Everything else, including the backup
+    encryption key, is unchanged."""
+    opened = open_storage_credentials(storage_def_name)
+    if CONFIG_SECTION_DRIVER not in opened.storage_def_dict:
+        raise CredentialRequestInvalidError(
+            f"The storage definition '{opened.storage_def_name}' is not for cloud storage."
+        )
+    is_driver_key_changed = False
+    driver = opened.storage_def_dict[CONFIG_SECTION_DRIVER]
+    if key is not None and key != driver.get(CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY):
+        # The key is not a secret: it is kept in the driver section.
+        driver[CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY] = key
+        is_driver_key_changed = True
+    desc_cred_storage = opened.cred_set.get_storage_desc_cred()
+    desc_cred_storage.credential.set(the_key=secret)
+    desc_cred_storage.credential_kind = CONFIG_PASSWORD_KIND_ACTUAL
+    save_storage_credentials(opened, is_driver_key_changed=is_driver_key_changed)
+
+
+def _azure_sas_from_url(
+    storage_def_name: str, storage_def_dict: dict, cba_secret: CredentialByteArray
+) -> CredentialByteArray:
+    """For an Azure storage definition, a pasted Blob SAS URL becomes its SAS
+    token (the SDK would take the URL as an account key and fail). A URL for
+    another container or storage account is refused. Anything else is kept."""
+    if storage_def_dict.get(CONFIG_VALUE_NAME_INTERFACE_TYPE) != CONFIG_INTERFACE_TYPE_AZURE:
+        return cba_secret
+    # pylint: disable=import-outside-toplevel
+    from .cloud_setup_existing import parse_azure_sas
+
+    account, container, sas = parse_azure_sas(cba_secret.decode("utf-8"))
+    if account is None:
+        return CredentialByteArray.create_from_string(sas)
+    expected_container = storage_def_dict.get(CONFIG_VALUE_NAME_CONTAINER)
+    expected_account = storage_def_dict.get(CONFIG_SECTION_DRIVER, {}).get(
+        CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY
+    )
+    if container != expected_container or account != expected_account:
+        raise CredentialRequestInvalidError(
+            f"The SAS URL is for container '{container}' of storage account '{account}', "
+            f"but '{storage_def_name}' uses container '{expected_container}' of storage "
+            f"account '{expected_account}'."
+        )
+    return CredentialByteArray.create_from_string(sas)
+
+
 def handle_creds(args):
     logging.debug(f"handle_creds")
     storage_def_name = args.storage_def
@@ -847,68 +1010,11 @@ def handle_creds(args):
         CRED_OPERATION_SET_PASSWORD,
         CRED_OPERATION_SET_PASSWORD_ALIAS,
     ]:
-        storage_atbu_cfg: AtbuConfig
-        if not is_existing_filesystem_storage_path(storage_location=storage_def_name):
-            #
-            # Storage definition is not a filesystem storage.
-            # It must therefore be a storage-def-specifier or
-            # simply/directly the storage_def_name itself.
-            # Resolve to a storage_def_name...
-            #
-            parsed_name = parse_storage_def_specifier(storage_location=storage_def_name)
-            if parsed_name is not None:
-                storage_def_name = parsed_name
-            storage_atbu_cfg, _, _ = AtbuConfig.access_cloud_storage_config(
-                storage_def_name=storage_def_name,
-                must_exist=False,
-                create_if_not_exist=False,
-            )
-        else:
-            #
-            # Filesystem storage.
-            #
-            storage_atbu_cfg, storage_def_name, _ = AtbuConfig.access_filesystem_storage_config(
-                storage_location_path=storage_def_name,
-                resolve_storage_def_secrets=False,
-                create_if_not_exist=True,
-                prompt_to_create=True,
-            )
-
-        switch_to_non_queued_logging()
-
-        if storage_atbu_cfg is None:
-            raise StorageDefinitionNotFoundError(
-                f"The storage definition '{storage_def_name}' was not found."
-            )
-
-        storage_def_dict = storage_atbu_cfg.get_storage_def_dict(
-            storage_def_name=storage_def_name,
-            must_exist=True,
-        )
-
-        cred_set = StorageDefCredentialSet(
-            storage_def_name=storage_def_name,
-            storage_def_dict=storage_def_dict,
-        )
-
-        cred_set.populate()
-        # Credentials are saved back where they are: in the keyring, or in the
-        # storage definition's configuration (e.g., a local destination's own
-        # configuration). Saving to the keyring a credential which is in the
-        # configuration would leave the configuration unchanged, and could
-        # overwrite another storage definition's keyring entry of the same name.
-        is_in_keyring_list = [
-            sdc.affected_section[sdc.affected_section_key]
-            == CONFIG_KEY_VALUE_KEYRING_INDIRECTION
-            for sdc in cred_set.storage_def_creds
-        ]
-        if any(is_in_keyring_list) and not all(is_in_keyring_list):
-            raise InvalidStateError(
-                f"The credentials of '{storage_def_name}' are not all in the same "
-                f"place (keyring or configuration)."
-            )
-        is_keyring = all(is_in_keyring_list)
-        cred_set.unprotect()
+        opened = open_storage_credentials(storage_def_name)
+        storage_def_name = opened.storage_def_name
+        storage_atbu_cfg = opened.storage_atbu_cfg
+        storage_def_dict = opened.storage_def_dict
+        cred_set = opened.cred_set
 
         password_type = args.password_type
         is_driver_key_changed = False
@@ -927,6 +1033,7 @@ def handle_creds(args):
                 cba_password = password_prompt(what="storage secret", hidden=True)
             else:
                 cba_password = CredentialByteArray.create_from_string(args.password)
+            cba_password = _azure_sas_from_url(storage_def_name, storage_def_dict, cba_password)
             desc_cred_storage.credential.set(the_key=cba_password)
             desc_cred_storage.credential_kind = CONFIG_PASSWORD_KIND_ACTUAL
         elif password_type == CRED_OPERATION_SET_PASSWORD_TYPE_FILENAME:
@@ -977,23 +1084,8 @@ def handle_creds(args):
         else:
             raise InvalidStateError(f"Unexpected password type '{password_type}'")
 
-        print(f"Storing credentials...")
-        cred_set.protect()
-        if is_keyring:
-            is_wrapped_changed = cred_set.save()
-            print(f"Credentials stored.")
-            if is_wrapped_changed or is_driver_key_changed:
-                # A wrapped credential (see KEYRING_MAX_UNWRAPPED_CREDENTIAL_CHARS)
-                # was rewrapped with a new key kept in the keyring, or the driver's
-                # key was changed, so the configuration is saved too.
-                print(f"Saving {storage_atbu_cfg.path}")
-                storage_atbu_cfg.save_config_file()
-                print(f"{storage_atbu_cfg.path} has been saved.")
-        else:
-            cred_set.save_to_config()
-            print(f"Saving {storage_atbu_cfg.path}")
-            storage_atbu_cfg.save_config_file()
-            print(f"{storage_atbu_cfg.path} has been saved.")
+        save_storage_credentials(opened, is_driver_key_changed=is_driver_key_changed)
+        if not opened.is_keyring:
             if (
                 password_type == CRED_OPERATION_SET_PASSWORD_TYPE_BACKUP
                 and cba_password is None

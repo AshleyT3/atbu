@@ -342,6 +342,101 @@ def _prompt_text(prompt: str) -> str:
         print("Please enter a value.")
 
 
+def prompt_for_azure_sas() -> tuple[Optional[str], Optional[str], str]:
+    """Returns (storage account, container, SAS), the first two None if the
+    user pasted the SAS token alone."""
+    print('Paste the container\'s "Blob SAS URL" (preferred: it includes the storage')
+    print('account and container) or its "Blob SAS token", from the container\'s')
+    print('"Shared access tokens" page in the Azure portal (the input is hidden).')
+    return parse_azure_sas(_prompt_secret("the Blob SAS URL or token"))
+
+
+def get_credential(
+    *,
+    provider: Optional[str],
+    file_path: Optional[str],
+    azure_account: Optional[str] = None,
+) -> ExistingCredential:
+    """The credential from file_path, or asked. provider, if given, is the
+    provider it must be for (else it is asked when there is no file).
+    azure_account, if given, is used when a pasted Azure SAS token alone
+    does not name its storage account."""
+    if file_path is not None:
+        credential = read_credential_file(file_path)
+        if provider is not None and credential.provider != provider:
+            raise InvalidCommandLineArgument(
+                f"The credential file is for {credential.provider}, not {provider}: "
+                f"{file_path}"
+            )
+        print(
+            f"Read the {CLOUD_PROVIDER_DISPLAY_NAMES[credential.provider]} credential "
+            f"from {file_path}"
+        )
+        return credential
+    provider = provider or prompt_for_provider()
+    if provider == CLOUD_PROVIDER_GCS:
+        # Google gives the credential as a file.
+        path = _prompt_text("Path to the service account key .json file Google downloaded")
+        return read_credential_file(path)
+    if provider == CLOUD_PROVIDER_AWS:
+        return ExistingCredential(
+            provider=provider,
+            key=_prompt_secret("the access key ID"),
+            secret=_prompt_secret("the secret access key"),
+        )
+    account, container, sas = prompt_for_azure_sas()
+    return ExistingCredential(
+        provider=provider,
+        container=container,
+        key=account or azure_account or _prompt_text("Storage account name"),
+        secret=sas,
+    )
+
+
+def check_until_works(
+    result: CloudSetupResult, check_func: Callable[[CloudSetupResult], None]
+) -> str:
+    """CHECK_WORKED once the credential lists the bucket, CHECK_NOT_FOUND if
+    the bucket does not exist, CHECK_SAS_REFUSED if Azure refused the SAS
+    itself, or CHECK_STOPPED if the user gives up. New credentials can take a
+    minute to work, so the user may retry other failures."""
+    while True:
+        print(f"Checking the credential can list '{result.container}'...")
+        try:
+            check_func(result)
+            print("The credential works.")
+            return CHECK_WORKED
+        except Exception as ex:  # pylint: disable=broad-except
+            logging.debug(f"Credential check failed: {exc_to_string(ex)}")
+            if is_not_found_error(ex):
+                return CHECK_NOT_FOUND
+            if is_azure_sas_refused_error(ex):
+                return CHECK_SAS_REFUSED
+            print(f"The credential did not work: {_short_error_text(ex)}")
+            print("A credential created a moment ago can take a minute to work.")
+            a = input("Try again? [Y/n] ").strip().lower()
+            if a not in ("", "y", "yes"):
+                return CHECK_STOPPED
+
+
+def offer_to_delete_file(file_path: Optional[str]):
+    """Offer to delete the file a credential was read from, once atbu has
+    saved the credential."""
+    if file_path is None or not os.path.isfile(file_path):
+        return
+    print()
+    print(f"The credential is now saved by atbu (secret in your OS keyring). The file")
+    print(f"still holds it in plain text: {file_path}")
+    print(f"Deleting it is recommended, unless you need it elsewhere. (A deleted file may")
+    print(f"still be recoverable from the disk, and a synced folder may keep a copy.)")
+    a = input("Delete the file now? [y/N] ").strip().lower()
+    if a not in ("y", "yes"):
+        print("Kept.")
+        return
+    os.remove(file_path)
+    print("Deleted.")
+
+
 class ExistingCredentialSetup:
     """The steps of 'atbu cloud add'. check_func and find_region_func are
     replaced by tests."""
@@ -364,40 +459,10 @@ class ExistingCredentialSetup:
         self.find_region_func = find_region_func
 
     def _get_credential(self) -> ExistingCredential:
-        if self.file_path is not None:
-            credential = read_credential_file(self.file_path)
-            if self.provider is not None and credential.provider != self.provider:
-                raise InvalidCommandLineArgument(
-                    f"The credential file is for {credential.provider}, not {self.provider}: "
-                    f"{self.file_path}"
-                )
-            print(
-                f"Read the {CLOUD_PROVIDER_DISPLAY_NAMES[credential.provider]} credential "
-                f"from {self.file_path}"
-            )
-            return credential
-        provider = self.provider or prompt_for_provider()
-        if provider == CLOUD_PROVIDER_GCS:
-            # Google gives the credential as a file.
-            path = _prompt_text("Path to the service account key .json file Google downloaded")
-            self.file_path = path
-            return read_credential_file(path)
-        if provider == CLOUD_PROVIDER_AWS:
-            return ExistingCredential(
-                provider=provider,
-                key=_prompt_secret("the access key ID"),
-                secret=_prompt_secret("the secret access key"),
-            )
-        print('Paste the container\'s "Blob SAS URL" (preferred: it includes the storage')
-        print('account and container) or its "Blob SAS token", from the container\'s')
-        print('"Shared access tokens" page in the Azure portal (the input is hidden).')
-        account, container, sas = parse_azure_sas(_prompt_secret("the Blob SAS URL or token"))
-        return ExistingCredential(
-            provider=provider,
-            container=container,
-            key=account or _prompt_text("Storage account name"),
-            secret=sas,
-        )
+        credential = get_credential(provider=self.provider, file_path=self.file_path)
+        # Google's key is always a file, also when its path was asked.
+        self.file_path = credential.file_path
+        return credential
 
     def _complete(self, credential: ExistingCredential):
         """Ask for what the credential does not include."""
@@ -420,28 +485,9 @@ class ExistingCredentialSetup:
                 raise InvalidCommandLineArgument(
                     f"Region {credential.region} is not supported by atbu's S3 backups yet."
                 )
+
     def _check(self, result: CloudSetupResult) -> str:
-        """CHECK_WORKED once the credential lists the bucket, CHECK_NOT_FOUND
-        if the bucket does not exist, CHECK_SAS_REFUSED if Azure refused the
-        SAS itself, or CHECK_STOPPED if the user gives up. New credentials can
-        take a minute to work, so the user may retry other failures."""
-        while True:
-            print(f"Checking the credential can list '{result.container}'...")
-            try:
-                self.check_func(result)
-                print("The credential works.")
-                return CHECK_WORKED
-            except Exception as ex:  # pylint: disable=broad-except
-                logging.debug(f"Credential check failed: {exc_to_string(ex)}")
-                if is_not_found_error(ex):
-                    return CHECK_NOT_FOUND
-                if is_azure_sas_refused_error(ex):
-                    return CHECK_SAS_REFUSED
-                print(f"The credential did not work: {_short_error_text(ex)}")
-                print("A credential created a moment ago can take a minute to work.")
-                a = input("Try again? [Y/n] ").strip().lower()
-                if a not in ("", "y", "yes"):
-                    return CHECK_STOPPED
+        return check_until_works(result, self.check_func)
 
     def _ask_name_again(self, credential: ExistingCredential, outcome: str) -> bool:
         """After the bucket was not found, or Azure refused the SAS for it:
@@ -467,19 +513,7 @@ class ExistingCredentialSetup:
         return True
 
     def _offer_to_delete_file(self):
-        if self.file_path is None or not os.path.isfile(self.file_path):
-            return
-        print()
-        print(f"The credential is now saved by atbu (secret in your OS keyring). The file")
-        print(f"still holds it in plain text: {self.file_path}")
-        print(f"Deleting it is recommended, unless you need it elsewhere. (A deleted file may")
-        print(f"still be recoverable from the disk, and a synced folder may keep a copy.)")
-        a = input("Delete the file now? [y/N] ").strip().lower()
-        if a not in ("y", "yes"):
-            print("Kept.")
-            return
-        os.remove(self.file_path)
-        print("Deleted.")
+        offer_to_delete_file(self.file_path)
 
     def run(self) -> bool:
         """Returns True if the storage definition was saved."""
