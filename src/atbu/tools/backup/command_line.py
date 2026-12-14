@@ -1502,25 +1502,28 @@ Examples:
         help="""Write a setup script you read, then run in your cloud provider's browser terminal.""",
         description=f"""
 Write a short setup script that you read, then run in your cloud provider's
-browser terminal (AWS CloudShell, Azure Cloud Shell), signed in there as
-yourself. atbu never
+browser terminal (AWS CloudShell, Azure Cloud Shell, Google Cloud Shell),
+signed in there as yourself. atbu never
 runs it, and never has access to your cloud account.
 
 The script creates a bucket or container (or uses an existing one that already
 has what atbu needs) and a credential limited to it: it can list, upload and
 read backup files, but cannot delete them, or overwrite them (AWS: versioning
-keeps an overwritten file's old version). It never deletes or changes anything that already exists.
-It saves the credential to a file you download, then add with:
+keeps an overwritten file's old version). It never deletes anything, and never
+changes what already exists, except that for Google Cloud, it gives the new
+service account its roles on an existing bucket. It saves the credential to a
+file you download, then add with:
 
     {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <storage-def-name> --file <the downloaded file>
 
 The settings at the script's top (e.g., bucket name, region) can be changed
-before running it. Supported providers: {CLOUD_PROVIDER_AWS}, {CLOUD_PROVIDER_AZURE} ({CLOUD_PROVIDER_GCS} to come).
+before running it. Supported providers: {', '.join(CLOUD_PROVIDERS)}.
 
 Examples:
 
     {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} my-aws-backup --provider {CLOUD_PROVIDER_AWS}
     {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} my-azure-backup --provider {CLOUD_PROVIDER_AZURE} --out <folder>
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} my-gcs-backup --provider {CLOUD_PROVIDER_GCS}
 """,
     )
     _add_cloud_storage_def_name_argument(parser_cloud_script)

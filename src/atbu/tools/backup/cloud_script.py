@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 r"""'atbu cloud script': write a short setup script the user reads, then runs
-in their cloud provider's browser terminal (AWS CloudShell, Azure Cloud Shell),
-signed in there as themselves. atbu never runs it, and never has access to the
+in their cloud provider's browser terminal (AWS CloudShell, Azure Cloud Shell,
+Google Cloud Shell), signed in there as themselves. atbu never runs it, and never has access to the
 cloud account.
 
 The script creates the bucket (or uses an existing one that already has what
@@ -37,7 +37,11 @@ from typing import Optional
 from atbu.common.exception import InvalidCommandLineArgument
 
 from .constants import *
-from .cloud_setup import CLOUD_PROVIDER_DISPLAY_NAMES, prompt_for_provider
+from .cloud_setup import (
+    CLOUD_PROPAGATION_TIMEOUT_SECONDS,
+    CLOUD_PROVIDER_DISPLAY_NAMES,
+    prompt_for_provider,
+)
 from .cloud_setup_aws import (
     AWS_BUCKET_NAME_RANDOM_BYTES,
     AWS_NAME_PREFIX,
@@ -58,11 +62,22 @@ from .cloud_setup_azure import (
     policy_id_from_storage_def_name,
 )
 from .cloud_setup_existing import ATBU_CREDENTIAL_FILE_VERSION
+from .cloud_setup_gcs import (
+    GCS_BUCKET_NAME_RANDOM_BYTES,
+    GCS_NAME_PREFIX,
+    GCS_SERVICE_ACCOUNT_ROLES,
+    service_account_id_from_storage_def_name,
+    suggest_location as suggest_gcs_location,
+)
 
 AWS_CLOUDSHELL_URL = "https://console.aws.amazon.com/cloudshell/home"
 AWS_CONSOLE_URL = "https://console.aws.amazon.com"
 AZURE_CLOUD_SHELL_URL = "https://shell.azure.com"
 AZURE_PORTAL_URL = "https://portal.azure.com"
+GCS_CLOUD_SHELL_URL = "https://shell.cloud.google.com"
+GCS_CONSOLE_URL = "https://console.cloud.google.com"
+# How often the Google script retries while a new service account propagates.
+GCS_SCRIPT_RETRY_SECONDS = 5
 # Used when the PC's UTC offset suggests no location.
 AZURE_SCRIPT_DEFAULT_LOCATION = "eastus"
 
@@ -302,7 +317,7 @@ az storage container policy create --container-name "$CONTAINER" --name "$POLICY
 
 # The SAS goes straight to the file: never on screen.
 echo "Creating the SAS, saved to $CREDENTIAL_FILE..."
-az storage container generate-sas --name "$CONTAINER" --policy-name "$POLICY" --output tsv \\
+az storage container generate-sas --name "$CONTAINER" --policy-name "$POLICY" --output tsv --only-show-errors \\
     | CONTAINER="$CONTAINER" CREDENTIAL_FILE="$CREDENTIAL_FILE" python3 -c '
 import json, os, sys
 with open(os.environ["CREDENTIAL_FILE"], "x") as file:
@@ -313,6 +328,122 @@ with open(os.environ["CREDENTIAL_FILE"], "x") as file:
 echo "To revoke this credential later, delete access policy $POLICY of container"
 echo "$CONTAINER (storage account $STORAGE_ACCOUNT)."
 {_closing_lines(storage_def_name, "Manage files > Download")}"""
+
+
+def gcs_setup_script(
+    *,
+    storage_def_name: str,
+    bucket: str,
+    location: str,
+    service_account: str,
+    written_on: datetime,
+) -> str:
+    role_lines = "".join(
+        f'retry_while_new gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \\\n'
+        f'    --member="serviceAccount:$EMAIL" --role="{role}" --format=none\n'
+        for role in GCS_SERVICE_ACCOUNT_ROLES
+    )
+    return f"""#!/bin/bash
+# atbu setup script for Google Cloud, written by atbu v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
+# Run it in Google Cloud Shell, signed in to the Google account you back up
+# to. It uses PROJECT, or if that is empty, Cloud Shell's current project
+# (shown when it starts). Run it with:
+#     bash <this file>
+#
+# It creates:
+#   - bucket BUCKET in LOCATION: Standard class, uniform bucket-level access,
+#     public access prevented. An existing bucket of yours is used as it is.
+#   - service account SERVICE_ACCOUNT, given these roles on that bucket only:
+#     {", ".join(GCS_SERVICE_ACCOUNT_ROLES)}: upload new, read and list
+#     (no overwrite, no delete).
+#   - a key for that service account, saved with the bucket and project to
+#     CREDENTIAL_FILE, for: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
+#     Deleting the key (IAM & Admin > Service Accounts > Keys) revokes it.
+# It never deletes or changes anything that already exists, other than giving
+# the new service account its roles on the bucket.
+
+# Settings: change them here before running, if you like.
+PROJECT=""
+BUCKET="{bucket}"
+LOCATION="{location}"
+SERVICE_ACCOUNT="{service_account}"
+CREDENTIAL_FILE="{credential_file_name(storage_def_name)}"
+
+set -euo pipefail
+umask 077
+
+{_check_credential_file_lines()}# Google writes the key to this file first; it is removed once the
+# credential file is written.
+KEY_FILE="atbu-$SERVICE_ACCOUNT-key-in-progress.json"
+if [ -e "$KEY_FILE" ]; then
+    echo "$KEY_FILE exists (from an earlier run that stopped). It holds a key: delete it" >&2
+    echo "and that key (IAM & Admin > Service Accounts > Keys), then run this again." >&2
+    exit 1
+fi
+
+if [ -z "$PROJECT" ]; then PROJECT="$(gcloud config get-value project 2>/dev/null)"; fi
+if [ -z "$PROJECT" ]; then
+    echo "No project chosen. To see your projects: gcloud projects list" >&2
+    echo "Then run: gcloud config set project <PROJECT_ID>" >&2
+    echo "and run this script again (or set PROJECT at its top)." >&2
+    exit 1
+fi
+echo "Project: $PROJECT"
+EMAIL="$SERVICE_ACCOUNT@$PROJECT.iam.gserviceaccount.com"
+
+if gcloud iam service-accounts describe "$EMAIL" --project="$PROJECT" >/dev/null 2>&1; then
+    echo "Service account $SERVICE_ACCOUNT already exists, and is not changed. Change SERVICE_ACCOUNT." >&2
+    exit 1
+fi
+
+if gcloud storage buckets describe "gs://$BUCKET" --project="$PROJECT" >/dev/null 2>&1; then
+    echo "Using existing bucket $BUCKET."
+else
+    echo "Creating bucket $BUCKET in $LOCATION..."
+    gcloud storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$LOCATION" \\
+        --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
+fi
+
+# A new service account takes a little while to be known everywhere in Google
+# Cloud: retry a command while Google says the account does not exist (every
+# {GCS_SCRIPT_RETRY_SECONDS} seconds, up to {CLOUD_PROPAGATION_TIMEOUT_SECONDS} seconds). Other errors stop the script.
+retry_while_new() {{
+    local tries=0 error
+    until error="$("$@" 2>&1 >/dev/null)"; do
+        tries=$((tries + 1))
+        if ! grep --quiet --ignore-case --extended-regexp "does not exist|not found" <<< "$error" \\
+                || [ "$tries" -ge {CLOUD_PROPAGATION_TIMEOUT_SECONDS // GCS_SCRIPT_RETRY_SECONDS} ]; then
+            echo "$error" >&2
+            return 1
+        fi
+        echo "Waiting for the new service account to be ready..."
+        sleep {GCS_SCRIPT_RETRY_SECONDS}
+    done
+}}
+
+echo "Creating service account $SERVICE_ACCOUNT..."
+gcloud iam service-accounts create "$SERVICE_ACCOUNT" --project="$PROJECT" \\
+    --display-name="atbu backup to $BUCKET"
+
+echo "Giving the service account access to bucket $BUCKET..."
+{role_lines}
+# The key goes from Google to the credential file: never on screen.
+echo "Creating the service account key, saved to $CREDENTIAL_FILE..."
+retry_while_new gcloud iam service-accounts keys create "$KEY_FILE" --iam-account="$EMAIL" \\
+    --project="$PROJECT"
+BUCKET="$BUCKET" KEY_FILE="$KEY_FILE" CREDENTIAL_FILE="$CREDENTIAL_FILE" python3 -c '
+import json, os
+with open(os.environ["KEY_FILE"]) as file:
+    key = json.load(file)
+with open(os.environ["CREDENTIAL_FILE"], "x") as file:
+    json.dump({{"atbu_credential_version": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_GCS}",
+               "container": os.environ["BUCKET"], "project": key["project_id"],
+               "key": key["client_email"], "secret": key["private_key"]}}, file, indent=2)
+os.remove(os.environ["KEY_FILE"])
+'
+echo "To revoke this credential later, delete the key of service account $EMAIL"
+echo "(IAM & Admin > Service Accounts > Keys)."
+{_closing_lines(storage_def_name, "More (the three dots) > Download")}"""
 
 
 def _generate_azure_storage_account_name() -> str:
@@ -331,12 +462,8 @@ def write_setup_script(
     utc_offset_seconds: Optional[int] = None,
 ) -> str:
     """Write the provider's setup script; returns its path. Never overwrites."""
-    if provider not in (CLOUD_PROVIDER_AWS, CLOUD_PROVIDER_AZURE):
-        raise InvalidCommandLineArgument(
-            f"A setup script for {CLOUD_PROVIDER_DISPLAY_NAMES[provider]} is not available yet. "
-            f"Use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}', or set it up in the "
-            f"provider's site and use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'."
-        )
+    if provider not in CLOUD_PROVIDERS:
+        raise InvalidCommandLineArgument(f"Unknown cloud provider: {provider}")
     if now is None:
         now = datetime.now()
     if utc_offset_seconds is None:
@@ -350,6 +477,14 @@ def write_setup_script(
             bucket=f"{AWS_NAME_PREFIX}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}",
             region=suggest_region(utc_offset_seconds),
             user_name=user_name_from_storage_def_name(storage_def_name),
+            written_on=now,
+        )
+    elif provider == CLOUD_PROVIDER_GCS:
+        script = gcs_setup_script(
+            storage_def_name=storage_def_name,
+            bucket=f"{GCS_NAME_PREFIX}-{secrets.token_hex(GCS_BUCKET_NAME_RANDOM_BYTES)}",
+            location=suggest_gcs_location(utc_offset_seconds),
+            service_account=service_account_id_from_storage_def_name(storage_def_name),
             written_on=now,
         )
     else:
@@ -381,6 +516,15 @@ def print_script_steps(provider: str, path: str, storage_def_name: str):
             f"Or, go to {AWS_CONSOLE_URL} and search for \"CloudShell\".",
         ]
         upload_how = "Actions > Upload file"
+    elif provider == CLOUD_PROVIDER_GCS:
+        terminal = "Google Cloud Shell"
+        settings = "project, bucket name, location, service account"
+        open_lines = [
+            f"Open Google Cloud Shell, signed in to the Google account you back up to:",
+            f"    {GCS_CLOUD_SHELL_URL}",
+            f"Or, go to {GCS_CONSOLE_URL} and search for \"Cloud Shell\".",
+        ]
+        upload_how = "More (the three dots) > Upload"
     else:
         terminal = "Azure Cloud Shell"
         settings = "resource group, location, storage account, container"

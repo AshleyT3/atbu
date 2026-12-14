@@ -96,6 +96,36 @@ exit 0
 """
 
 
+_GCS_EMAIL = "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.com"
+_GCS_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"
+
+# A fake 'gcloud' command, like the fake 'aws' command above. gcloud has no
+# --output option (az and aws do): the fake refuses it.
+_FAKE_GCLOUD = r"""#!/bin/bash
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+    *"--output"*) echo "test: unknown option --output" >&2; exit 2 ;;
+esac
+case "$*" in
+    "config get-value project"*) echo "$FAKE_PROJECT" ;;
+    "iam service-accounts describe"*) exit "$FAKE_SA_EXISTS_EXIT" ;;
+    "storage buckets add-iam-policy-binding"*)
+        # Like Google right after the service account is created: the first
+        # call fails (FAKE_BINDING_ERROR).
+        if [ -n "$FAKE_BINDING_ERROR" ] && [ ! -e "$FAKE_LOG.binding-failed" ]; then
+            touch "$FAKE_LOG.binding-failed"
+            echo "ERROR: (gcloud.storage.buckets.add-iam-policy-binding) $FAKE_BINDING_ERROR" >&2
+            exit 1
+        fi ;;
+    "storage buckets describe"*) exit "$FAKE_BUCKET_EXISTS_EXIT" ;;
+    "iam service-accounts keys create"*)
+        # Like Google: a key file, its private key with newlines.
+        printf '%s' '{"type": "service_account", "project_id": "test-project-01", "client_email": "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.com", "private_key": "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"}' > "$5" ;;
+esac
+exit 0
+"""
+
+
 def _find_bash():
     # On Windows, System32's bash.exe is WSL's, which cannot see this
     # Python; use Git's bash.
@@ -154,20 +184,27 @@ def _run_aws_script(
     )
 
 
+# A fake 'sleep': logs the call, and does not wait.
+_FAKE_SLEEP = r"""#!/bin/bash
+echo "sleep $*" >> "$FAKE_LOG"
+"""
+
+
 def _run_script(tmp_path, *, script_path, fake_name, fake_source, fake_env):
     work = tmp_path / "work"
     work.mkdir()
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
-    with open(fake_bin / fake_name, "w", encoding="utf-8", newline="\n") as file:
-        file.write(fake_source)
+    for name, source in ((fake_name, fake_source), ("sleep", _FAKE_SLEEP)):
+        with open(fake_bin / name, "w", encoding="utf-8", newline="\n") as file:
+            file.write(source)
     python = sys.executable.replace("\\", "/")
     with open(fake_bin / "python3", "w", encoding="utf-8", newline="\n") as file:
         file.write(f'#!/bin/bash\nexec "{python}" "$@"\n')
     log = tmp_path / "aws-calls.txt"
     policy = tmp_path / "policy.json"
     command = (
-        f'chmod +x fake-bin/{fake_name} fake-bin/python3 && export PATH="$PWD/fake-bin:$PATH" '
+        f'chmod +x fake-bin/* && export PATH="$PWD/fake-bin:$PATH" '
         f'&& cd work && bash "../{os.path.basename(script_path)}"'
     )
     env = dict(os.environ, FAKE_LOG=str(log), FAKE_POLICY_FILE=str(policy), **fake_env)
@@ -207,7 +244,7 @@ def test_script_settings_filled_in(tmp_path):
     )
 
 
-@pytest.mark.parametrize("provider", [CLOUD_PROVIDER_AWS, CLOUD_PROVIDER_AZURE])
+@pytest.mark.parametrize("provider", [CLOUD_PROVIDER_AWS, CLOUD_PROVIDER_AZURE, CLOUD_PROVIDER_GCS])
 def test_script_lines_readable(tmp_path, provider):
     # Long commands are continued on the next line (a lost "\\" joins them).
     path = write_setup_script(
@@ -218,10 +255,10 @@ def test_script_lines_readable(tmp_path, provider):
     assert long_lines == []
 
 
-def test_script_for_other_providers_not_available_yet(tmp_path):
-    with pytest.raises(InvalidCommandLineArgument, match="not available yet"):
+def test_script_for_unknown_provider_refused(tmp_path):
+    with pytest.raises(InvalidCommandLineArgument, match="Unknown cloud provider"):
         write_setup_script(
-            provider=CLOUD_PROVIDER_GCS,
+            provider="test-provider",
             storage_def_name=_STORAGE_DEF_NAME,
             out_folder=str(tmp_path),
         )
@@ -425,6 +462,8 @@ def test_azure_script_creates_everything(tmp_path):
         assert setting in create_account
     assert "--public-access off" in calls[8]
     assert "--permissions rcl" in calls[10]
+    # az's warning there is wrong (seen in Cloud Shell): only errors shown.
+    assert "--only-show-errors" in calls[11]
     # The policy expires in 5 years (the year is enough here).
     assert f"--expiry {datetime.now().year + 5}-" in calls[10]
     # The account key is never on a command line, and the SAS never on screen.
@@ -534,3 +573,169 @@ def test_script_command_azure_steps(monkeypatch, tmp_path, capsys):
     assert "https://shell.azure.com" in output
     assert 'Or, go to https://portal.azure.com and search for "Cloud Shell".' in output
     assert "Manage files > Upload" in output
+
+
+#
+# Google Cloud.
+#
+
+
+def _run_gcs_script(
+    tmp_path,
+    *,
+    project="test-project-01",
+    sa_exists=False,
+    bucket_exists=False,
+    binding_error="",
+):
+    script_path = write_setup_script(
+        provider=CLOUD_PROVIDER_GCS,
+        storage_def_name=_STORAGE_DEF_NAME,
+        out_folder=str(tmp_path),
+        now=_NOW,
+        utc_offset_seconds=_UTC_OFFSET_SECONDS,
+    )
+    return _run_script(
+        tmp_path,
+        script_path=script_path,
+        fake_name="gcloud",
+        fake_source=_FAKE_GCLOUD,
+        fake_env={
+            "FAKE_PROJECT": project,
+            "FAKE_SA_EXISTS_EXIT": "0" if sa_exists else "1",
+            "FAKE_BUCKET_EXISTS_EXIT": "0" if bucket_exists else "1",
+            "FAKE_BINDING_ERROR": binding_error,
+        },
+    )
+
+
+@needs_bash
+def test_gcs_script_waits_for_new_service_account(tmp_path):
+    # Seen in Cloud Shell: HTTPError 400: Service account ... does not exist.
+    _, completed, calls, work, _ = _run_gcs_script(
+        tmp_path,
+        binding_error=f"HTTPError 400: Service account {_GCS_EMAIL} does not exist.",
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "Waiting for the new service account to be ready..." in completed.stdout
+    bindings = [c for c in calls if c.startswith("storage buckets add-iam-policy-binding")]
+    # The first role is tried again after waiting, then the second.
+    assert len(bindings) == 3 and "sleep 5" in calls
+    assert (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
+
+
+@needs_bash
+def test_gcs_script_other_errors_stop_at_once(tmp_path):
+    _, completed, calls, work, _ = _run_gcs_script(
+        tmp_path, binding_error="HTTPError 403: test permission denied."
+    )
+
+    assert completed.returncode == 1
+    assert "test permission denied" in completed.stderr
+    assert "Waiting" not in completed.stdout and not any(c.startswith("sleep") for c in calls)
+    assert not (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
+
+
+@needs_bash
+def test_gcs_script_creates_everything(tmp_path):
+    script_path, completed, calls, work, _ = _run_gcs_script(tmp_path)
+
+    assert completed.returncode == 0, completed.stderr
+    expected = [
+        "config get-value project",
+        "iam service-accounts describe",
+        "storage buckets describe",
+        "storage buckets create",
+        "iam service-accounts create",
+        "storage buckets add-iam-policy-binding",
+        "storage buckets add-iam-policy-binding",
+        "iam service-accounts keys create",
+    ]
+    assert len(calls) == len(expected)
+    assert all(call.startswith(command) for call, command in zip(calls, expected)), calls
+    bucket = _script_setting(script_path, "BUCKET")
+    for setting in (
+        "--location=us-west1",
+        "--default-storage-class=STANDARD",
+        "--uniform-bucket-level-access",
+        "--public-access-prevention",
+    ):
+        assert setting in calls[3]
+    # The roles, on the bucket only, for the new service account.
+    for call, role in zip(calls[5:7], ("roles/storage.objectCreator", "roles/storage.objectViewer")):
+        assert f"gs://{bucket}" in call and f"--role={role}" in call
+        assert f"--member=serviceAccount:{_GCS_EMAIL}" in call
+    assert "test-data" not in completed.stdout + completed.stderr
+    # Only the credential file is left: the key file Google wrote is gone.
+    assert sorted(p.name for p in work.iterdir()) == [credential_file_name(_STORAGE_DEF_NAME)]
+    credential = read_credential_file(str(work / credential_file_name(_STORAGE_DEF_NAME)))
+    assert (credential.provider, credential.container, credential.project) == (
+        "gcs",
+        bucket,
+        "test-project-01",
+    )
+    assert (credential.key, credential.secret) == (_GCS_EMAIL, _GCS_PRIVATE_KEY)
+
+
+@needs_bash
+def test_gcs_script_existing_bucket_used_as_is(tmp_path):
+    _, completed, calls, _, _ = _run_gcs_script(tmp_path, bucket_exists=True)
+
+    assert completed.returncode == 0, completed.stderr
+    assert not any(c.startswith("storage buckets create") for c in calls)
+    assert "Using existing bucket" in completed.stdout
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "kwargs,message",
+    [
+        ({"sa_exists": True}, "already exists, and is not changed"),
+        ({"project": ""}, "gcloud config set project <PROJECT_ID>"),
+    ],
+)
+def test_gcs_script_stops_before_creating_anything(tmp_path, kwargs, message):
+    _, completed, calls, work, _ = _run_gcs_script(tmp_path, **kwargs)
+
+    assert completed.returncode == 1
+    assert message in completed.stderr
+    assert not any(" create" in c.split(" --")[0] or "binding" in c for c in calls)
+    assert list(work.iterdir()) == []
+
+
+@needs_bash
+def test_gcs_script_stops_if_key_file_left_from_earlier_run(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    # The service account is atbu-<storage def name>.
+    (work / "atbu-atbu-atbu-test-script-key-in-progress.json").write_text("test data")
+    script_path = write_setup_script(
+        provider=CLOUD_PROVIDER_GCS,
+        storage_def_name=_STORAGE_DEF_NAME,
+        out_folder=str(tmp_path),
+        now=_NOW,
+    )
+    completed = subprocess.run(
+        [_BASH, f"../{os.path.basename(script_path)}"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 1
+    assert "from an earlier run that stopped" in completed.stderr
+
+
+def test_script_command_gcs_steps(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(
+        creds_cmdline, "check_new_storage_def_name", lambda storage_def_name: storage_def_name
+    )
+    args = create_argparse().parse_args(
+        ["cloud", "script", _STORAGE_DEF_NAME, "--provider", "gcs", "--out", str(tmp_path)]
+    )
+    args.func(args)
+
+    output = capsys.readouterr().out
+    assert "Wrote the Google Cloud setup script:" in output
+    assert 'Or, go to https://console.cloud.google.com and search for "Cloud Shell".' in output
