@@ -443,7 +443,12 @@ def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> C
 
 
 def handle_cloud(args):
-    if args.subcmd not in (CLOUD_SUBCMD_SETUP, CLOUD_SUBCMD_CREATE, CLOUD_SUBCMD_ADD):
+    if args.subcmd not in (
+        CLOUD_SUBCMD_SETUP,
+        CLOUD_SUBCMD_CREATE,
+        CLOUD_SUBCMD_ADD,
+        CLOUD_SUBCMD_SCRIPT,
+    ):
         raise InvalidCommandLineArgument(f"Unknown cloud command: {args.subcmd}")
 
     # Disable MP queued logging to ensure any console
@@ -455,6 +460,12 @@ def handle_cloud(args):
 
     # Check the name before anything else so a bad name fails early.
     storage_def_name = check_new_storage_def_name(storage_def_name=args.storage_def_name)
+
+    if args.subcmd == CLOUD_SUBCMD_SCRIPT:
+        from .cloud_script import handle_cloud_script
+
+        handle_cloud_script(args, storage_def_name)
+        return
 
     if args.subcmd == CLOUD_SUBCMD_CREATE:
         way = SETUP_WAY_CREATE

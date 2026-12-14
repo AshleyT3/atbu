@@ -1494,6 +1494,42 @@ Examples:
     _add_cloud_storage_def_name_argument(parser_cloud_add)
     _add_cloud_provider_argument(parser_cloud_add)
     _add_cloud_add_arguments(parser_cloud_add)
+
+    parser_cloud_script = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_SCRIPT,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Write a setup script you read, then run in your cloud provider's browser terminal.""",
+        description=f"""
+Write a short setup script that you read, then run in your cloud provider's
+browser terminal (AWS CloudShell), signed in there as yourself. atbu never
+runs it, and never has access to your cloud account.
+
+The script creates a bucket (or uses an existing one that already has what
+atbu needs) and a credential limited to it: it can list, upload and read
+backup files, but cannot delete them (AWS: versioning keeps an overwritten
+file's old version). It never deletes or changes anything that already exists.
+It saves the credential to a file you download, then add with:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <storage-def-name> --file <the downloaded file>
+
+The settings at the script's top (bucket name, region, user name) can be
+changed before running it. Supported providers: {CLOUD_PROVIDER_AWS} (more to come).
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} my-aws-backup --provider {CLOUD_PROVIDER_AWS}
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} my-aws-backup --provider {CLOUD_PROVIDER_AWS} --out <folder>
+""",
+    )
+    _add_cloud_storage_def_name_argument(parser_cloud_script)
+    _add_cloud_provider_argument(parser_cloud_script)
+    parser_cloud_script.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="The folder to write the script to. Default: the current folder.",
+    )
     parser_cloud.set_defaults(func=handle_cloud)
 
     #
