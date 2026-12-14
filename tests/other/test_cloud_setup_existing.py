@@ -227,6 +227,24 @@ def test_azure_sas_that_allows_overwrite_or_delete_warned():
     assert "be deleted (permissions 'rcdl')" in azure_sas_warning("sv=2024-11-04&sp=rcdl&sig=test")
 
 
+def test_azure_account_key_warned(monkeypatch, capsys):
+    # Test data shaped like an account key (base64, ending in "==").
+    account_key = "dGVzdC1kYXRhLWFjY291bnQta2V5LW5vdC1yZWFs" + "A" * 46 + "=="
+    assert "looks like a storage account key" in azure_sas_warning(account_key)
+
+    # Accepted, with the warning: the user may choose an account key.
+    recorder = _Recorder()
+    _feed_input(monkeypatch, ["sttest01", "atbu-test-container-01"])
+    _feed_secrets(monkeypatch, [account_key])
+
+    assert _setup(recorder, provider=CLOUD_PROVIDER_AZURE).run()
+
+    output = capsys.readouterr().out
+    assert "full\naccess to every container in the account, including deleting backups." in output
+    assert account_key not in output
+    assert recorder.saved[0][1].storage_secret == account_key
+
+
 #
 # What is saved, and the check.
 #
@@ -691,14 +709,14 @@ def test_setup_way_has_no_default(monkeypatch, capsys):
     monkeypatch.setattr(
         cloud_setup_existing.ExistingCredentialSetup, "run", lambda self: runs.append(self)
     )
-    # Enter and an unknown answer ask again; then way 2.
-    _feed_input(monkeypatch, ["", "3", "2"])
+    # Enter and an unknown answer ask again; then way 3.
+    _feed_input(monkeypatch, ["", "4", "3"])
     args = create_argparse().parse_args(["cloud", "setup", _STORAGE_DEF_NAME])
 
     cloud_setup.handle_cloud(args)
 
     output = capsys.readouterr().out
-    assert output.count("Please choose 1 or 2.") == 2
+    assert output.count("Please choose 1, 2 or 3.") == 2
     assert "atbu will have\n     broad access to your cloud account for a few minutes." in output
     assert len(runs) == 1
 
@@ -720,6 +738,58 @@ def test_setup_way_1_asks_provider_then_signs_in(monkeypatch):
 
     assert created == [CLOUD_PROVIDER_AWS]
     assert runs[0]["storage_def_name"] == _STORAGE_DEF_NAME
+
+
+def test_setup_way_2_writes_script_then_adds_its_file(monkeypatch, tmp_path, capsys):
+    _no_name_check(monkeypatch)
+    setups = []
+
+    def _run(self):
+        setups.append((self.provider, self.file_path))
+        return True
+
+    monkeypatch.setattr(cloud_setup_existing.ExistingCredentialSetup, "run", _run)
+    credential_path = _write_json(tmp_path, "atbu-test-credential.json", _AWS_ATBU_CREDENTIAL)
+    script_folder = tmp_path / "scripts"
+    script_folder.mkdir()
+    # Way 2, the provider (asked: not given), then a path not found (asked
+    # again), then the file, quoted as Windows' "Copy as path" gives it.
+    _feed_input(
+        monkeypatch,
+        ["2", "aws", str(tmp_path / "test-not-there.json"), f'"{credential_path}"'],
+    )
+    args = create_argparse().parse_args(
+        ["cloud", "setup", _STORAGE_DEF_NAME, "--out", str(script_folder)]
+    )
+
+    cloud_setup.handle_cloud(args)
+
+    scripts = list(script_folder.iterdir())
+    assert len(scripts) == 1 and scripts[0].name.endswith("-aws-setup.sh")
+    output = capsys.readouterr().out
+    assert "Come back here, and enter the downloaded file's path." in output
+    assert "The file was not found:" in output
+    assert setups == [(CLOUD_PROVIDER_AWS, credential_path)]
+    assert "*** SETUP SUCCESS ***" in output
+
+
+def test_setup_way_2_enter_stops(monkeypatch, tmp_path, capsys):
+    _no_name_check(monkeypatch)
+    runs = []
+    monkeypatch.setattr(
+        cloud_setup_existing.ExistingCredentialSetup, "run", lambda self: runs.append(self)
+    )
+    _feed_input(monkeypatch, ["2", ""])
+    args = create_argparse().parse_args(
+        ["cloud", "setup", _STORAGE_DEF_NAME, "--provider", "azure", "--out", str(tmp_path)]
+    )
+
+    cloud_setup.handle_cloud(args)
+
+    output = capsys.readouterr().out
+    assert "Nothing was saved." in output
+    assert f"cloud add {_STORAGE_DEF_NAME} --file <the downloaded file>" in output
+    assert runs == []
 
 
 def test_add_command_passes_provider_and_file(monkeypatch, capsys):

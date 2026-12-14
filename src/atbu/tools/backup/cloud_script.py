@@ -505,7 +505,7 @@ def write_setup_script(
     return path
 
 
-def print_script_steps(provider: str, path: str, storage_def_name: str):
+def print_script_steps(provider: str, path: str, storage_def_name: str, is_setup: bool = False):
     file_name = os.path.basename(path)
     if provider == CLOUD_PROVIDER_AWS:
         terminal = "AWS CloudShell"
@@ -547,15 +547,38 @@ def print_script_steps(provider: str, path: str, storage_def_name: str):
     print(f"  3. Run it: bash {file_name}")
     print(f"  4. Download the credential file it names, and delete it in {terminal},")
     print(f"     as the script says when it is done.")
-    print(f"  5. On this computer:")
-    print(f"         {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>")
+    if is_setup:
+        print(f"  5. Come back here, and enter the downloaded file's path.")
+    else:
+        print(f"  5. On this computer:")
+        print(f"         {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>")
 
 
-def handle_cloud_script(args, storage_def_name: str):
+def prompt_for_credential_file(storage_def_name: str) -> Optional[str]:
+    """The path of the credential file the script made, once the user has
+    downloaded it; None if the user stops."""
+    print()
+    print(f"When the script is done and you have downloaded the credential file,")
+    while True:
+        # Windows' "Copy as path" puts quotes around the path.
+        a = input("enter its path (or Enter to stop): ").strip().strip('"').strip()
+        if not a:
+            print(f"Nothing was saved. When you have the file:")
+            print(f"    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>")
+            return None
+        path = os.path.expanduser(a)
+        if os.path.isfile(path):
+            return path
+        print(f"The file was not found: {path}")
+
+
+def handle_cloud_script(args, storage_def_name: str, is_setup: bool = False) -> str:
+    """Write the script and print the steps; returns the provider."""
     provider = args.provider or prompt_for_provider()
     path = write_setup_script(
         provider=provider,
         storage_def_name=storage_def_name,
         out_folder=getattr(args, "out", None),
     )
-    print_script_steps(provider, path, storage_def_name)
+    print_script_steps(provider, path, storage_def_name, is_setup=is_setup)
+    return provider

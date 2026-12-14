@@ -190,9 +190,18 @@ def parse_azure_sas(value: str) -> tuple[Optional[str], Optional[str], str]:
 
 
 def azure_sas_warning(sas: str) -> Optional[str]:
-    """A warning if the SAS allows overwriting or deleting backup files. A SAS
-    that uses a stored access policy does not show its permissions."""
-    permissions = urllib.parse.parse_qs(sas).get("sp", [None])[0]
+    """A warning if the secret is a storage account key, not a SAS (the Azure
+    SDK takes anything that is not a SAS as an account key), or if the SAS
+    allows overwriting or deleting backup files. A SAS that uses a stored
+    access policy does not show its permissions."""
+    fields = urllib.parse.parse_qs(sas)
+    if "sig" not in fields:
+        return (
+            "WARNING: this looks like a storage account key, not a SAS. It gives full\n"
+            "access to every container in the account, including deleting backups.\n"
+            "A container SAS with read, create and list only is safer."
+        )
+    permissions = fields.get("sp", [None])[0]
     if permissions is None:
         return None
     risky = [

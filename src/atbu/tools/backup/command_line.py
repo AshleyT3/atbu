@@ -1395,6 +1395,14 @@ account key .json, or an AWS access key .csv. If not given, you are asked
 for the credential (hidden input).""",
         )
 
+    def _add_cloud_script_arguments(parser):
+        parser.add_argument(
+            "--out",
+            type=str,
+            default=None,
+            help="The folder to write the setup script to. Default: the current folder.",
+        )
+
     cloud_create_description = f"""
 atbu signs you in and creates everything, guided step by step:
 
@@ -1419,9 +1427,10 @@ provider's own site and use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'.
 Supported providers: {', '.join(CLOUD_PROVIDERS)}.
 """
     cloud_add_description = f"""
-Add a cloud backup destination from a credential you already have, limited to
-one bucket (or container) and made in your cloud provider's own site (for
-example, by hand in its portal). atbu never has broad access to your account.
+Add a cloud backup destination from a credential you already have, made in
+your cloud provider's own site. Best: one limited to one bucket (or
+container), for example made by hand in the provider's portal, or by
+'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT}'. atbu never signs in to your account.
 
 The credential can be:
     - an atbu credential file (any provider);
@@ -1445,9 +1454,13 @@ Supported providers: {', '.join(CLOUD_PROVIDERS)}.
 Set up a cloud backup destination. You are asked which way:
 
     1) atbu sets it up for you (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}').
-    2) You already have a credential (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}').
+    2) You run a setup script atbu writes, in your cloud provider's browser
+       terminal; then enter the credential file it made (same as
+       '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT}', then '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} --file').
+    3) You already have a credential (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}').
 
-See '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} -h' and '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} -h'.
+See '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} -h', '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} -h' and
+'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} -h'.
 
 Examples:
 
@@ -1459,6 +1472,7 @@ Examples:
     _add_cloud_provider_argument(parser_cloud_setup)
     _add_cloud_create_arguments(parser_cloud_setup)
     _add_cloud_add_arguments(parser_cloud_setup)
+    _add_cloud_script_arguments(parser_cloud_setup)
 
     parser_cloud_create = subparser_cloud.add_parser(
         CLOUD_SUBCMD_CREATE,
@@ -1528,12 +1542,7 @@ Examples:
     )
     _add_cloud_storage_def_name_argument(parser_cloud_script)
     _add_cloud_provider_argument(parser_cloud_script)
-    parser_cloud_script.add_argument(
-        "--out",
-        type=str,
-        default=None,
-        help="The folder to write the script to. Default: the current folder.",
-    )
+    _add_cloud_script_arguments(parser_cloud_script)
     parser_cloud.set_defaults(func=handle_cloud)
 
     #

@@ -353,6 +353,7 @@ CLOUD_PROVIDER_DISPLAY_NAMES = {
 # The ways to set up a cloud backup destination ('cloud setup' asks which).
 SETUP_WAY_CREATE = "create"
 SETUP_WAY_ADD = "add"
+SETUP_WAY_SCRIPT = "script"
 
 
 def prompt_for_provider() -> str:
@@ -378,18 +379,24 @@ def prompt_for_setup_way(storage_def_name: str) -> str:
     print(f"     broad access to your cloud account for a few minutes.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} <name>)")
     print()
-    print(f"  2) You already have a credential limited to a bucket (or container), made")
-    print(f"     in your cloud provider's own site, for example by hand in its portal:")
-    print(f"     enter it. atbu never has broad access to your account.")
+    print(f"  2) atbu writes a short script that you read, then run in your cloud")
+    print(f"     provider's browser terminal (e.g., AWS CloudShell), signed in there as")
+    print(f"     yourself. It creates the bucket (or container) and the credential")
+    print(f"     limited to it. atbu never has access to your account.")
+    print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} <name>)")
+    print()
+    print(f"  3) You already have a credential, made in your cloud provider's own site")
+    print(f"     (best: one limited to a bucket or container, for example made by hand")
+    print(f"     in its portal): enter it. atbu never signs in to your account.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name>)")
     print()
-    ways = {"1": SETUP_WAY_CREATE, "2": SETUP_WAY_ADD}
+    ways = {"1": SETUP_WAY_CREATE, "2": SETUP_WAY_SCRIPT, "3": SETUP_WAY_ADD}
     while True:
-        a = input("Choose 1 or 2: ").strip()
+        a = input("Choose 1, 2 or 3: ").strip()
         if a in ways:
             print()
             return ways[a]
-        print("Please choose 1 or 2.")
+        print("Please choose 1, 2 or 3.")
 
 
 def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> CloudSetupProvider:
@@ -474,6 +481,18 @@ def handle_cloud(args):
     else:
         way = prompt_for_setup_way(storage_def_name)
 
+    file_path = getattr(args, "file", None)
+    if way == SETUP_WAY_SCRIPT:
+        from .cloud_script import handle_cloud_script, prompt_for_credential_file
+
+        provider_name = handle_cloud_script(args, storage_def_name, is_setup=True)
+        file_path = prompt_for_credential_file(storage_def_name)
+        if file_path is None:
+            return
+        # The script's credential file is added as 'cloud add --file' does.
+        args.provider = provider_name
+        way = SETUP_WAY_ADD
+
     if way == SETUP_WAY_ADD:
         from .cloud_setup_existing import ExistingCredentialSetup
 
@@ -481,7 +500,7 @@ def handle_cloud(args):
             storage_def_name=storage_def_name,
             save_storage_def_func=save_cloud_storage_def,
             provider=args.provider,
-            file_path=getattr(args, "file", None),
+            file_path=file_path,
         ).run()
         if is_saved:
             print_setup_success(storage_def_name)
