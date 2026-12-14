@@ -263,6 +263,40 @@ def check_credential(result: CloudSetupResult):
     container.list_objects(prefix=f"{CREDENTIAL_CHECK_PREFIX}{secrets.token_hex(8)}")
 
 
+CHECK_WORKED = "worked"
+CHECK_NOT_FOUND = "not-found"
+CHECK_STOPPED = "stopped"
+CHECK_SAS_REFUSED = "sas-refused"
+
+
+def is_not_found_error(ex: Exception) -> bool:
+    """True if ex says the bucket (or container) does not exist, as raised by
+    the Azure, Google or libcloud (S3) library under the storage interface."""
+    # pylint: disable=import-outside-toplevel
+    import azure.core.exceptions
+    import google.api_core.exceptions
+    import libcloud.storage.types
+
+    return isinstance(
+        ex,
+        (
+            azure.core.exceptions.ResourceNotFoundError,
+            google.api_core.exceptions.NotFound,
+            libcloud.storage.types.ContainerDoesNotExistError,
+        ),
+    )
+
+
+def is_azure_sas_refused_error(ex: Exception) -> bool:
+    """True if Azure refused the SAS itself (AuthenticationFailed): e.g., a
+    container SAS used for another container, an expired SAS, or a SAS signed
+    by a storage account key since rotated."""
+    # pylint: disable=import-outside-toplevel
+    import azure.core.exceptions
+
+    return isinstance(ex, azure.core.exceptions.ClientAuthenticationError)
+
+
 def find_aws_bucket_region(key: str, secret: str, bucket: str) -> Optional[str]:
     """The bucket's region, asked of S3 with the credential (needs only list
     permission on the bucket), or None if S3 did not say."""
@@ -345,9 +379,10 @@ class ExistingCredentialSetup:
                 key=_prompt_secret("the access key ID"),
                 secret=_prompt_secret("the secret access key"),
             )
-        print("Paste the container's SAS URL (e.g., the portal's 'Blob SAS URL'), or the SAS")
-        print("alone (the input is hidden).")
-        account, container, sas = parse_azure_sas(_prompt_secret("the SAS URL or SAS"))
+        print('Paste the container\'s "Blob SAS URL" (preferred: it includes the storage')
+        print('account and container) or its "Blob SAS token", from the container\'s')
+        print('"Shared access tokens" page in the Azure portal (the input is hidden).')
+        account, container, sas = parse_azure_sas(_prompt_secret("the Blob SAS URL or token"))
         return ExistingCredential(
             provider=provider,
             container=container,
@@ -376,27 +411,51 @@ class ExistingCredentialSetup:
                 raise InvalidCommandLineArgument(
                     f"Region {credential.region} is not supported by atbu's S3 backups yet."
                 )
-        if credential.provider == CLOUD_PROVIDER_AZURE:
-            warning = azure_sas_warning(credential.secret)
-            if warning:
-                print(warning)
-
-    def _check(self, result: CloudSetupResult) -> bool:
-        """True once the credential lists the bucket; False if the user gives
-        up. New credentials can take a minute to work, so the user may retry."""
+    def _check(self, result: CloudSetupResult) -> str:
+        """CHECK_WORKED once the credential lists the bucket, CHECK_NOT_FOUND
+        if the bucket does not exist, CHECK_SAS_REFUSED if Azure refused the
+        SAS itself, or CHECK_STOPPED if the user gives up. New credentials can
+        take a minute to work, so the user may retry other failures."""
         while True:
             print(f"Checking the credential can list '{result.container}'...")
             try:
                 self.check_func(result)
                 print("The credential works.")
-                return True
+                return CHECK_WORKED
             except Exception as ex:  # pylint: disable=broad-except
                 logging.debug(f"Credential check failed: {exc_to_string(ex)}")
+                if is_not_found_error(ex):
+                    return CHECK_NOT_FOUND
+                if is_azure_sas_refused_error(ex):
+                    return CHECK_SAS_REFUSED
                 print(f"The credential did not work: {_short_error_text(ex)}")
                 print("A credential created a moment ago can take a minute to work.")
                 a = input("Try again? [Y/n] ").strip().lower()
                 if a not in ("", "y", "yes"):
-                    return False
+                    return CHECK_STOPPED
+
+    def _ask_name_again(self, credential: ExistingCredential, outcome: str) -> bool:
+        """After the bucket was not found, or Azure refused the SAS for it:
+        True if the user gave another name."""
+        title = "Bucket" if credential.provider != CLOUD_PROVIDER_AZURE else "Container"
+        if outcome == CHECK_SAS_REFUSED:
+            print(f"The SAS did not work for container '{credential.container}'. A container SAS")
+            print(f"works only for the container it was made for; also check it has not expired,")
+            print(f"and that the storage account key that signed it was not rotated.")
+        else:
+            where = ""
+            if credential.provider == CLOUD_PROVIDER_AZURE:
+                where = f" in storage account '{credential.key}'"
+            print(f"{title} '{credential.container}' was not found{where}.")
+            print(f"Check the name, or create the {title.lower()} in the provider's site first.")
+        name = input(f"{title} name (or Enter to stop): ").strip()
+        if not name:
+            return False
+        credential.container = name
+        if credential.provider == CLOUD_PROVIDER_AWS:
+            # Another bucket can be in another region.
+            credential.region = None
+        return True
 
     def _offer_to_delete_file(self):
         if self.file_path is None or not os.path.isfile(self.file_path):
@@ -417,10 +476,19 @@ class ExistingCredentialSetup:
         """Returns True if the storage definition was saved."""
         credential = self._get_credential()
         self._complete(credential)
-        result = credential_to_setup_result(credential)
-        if not self._check(result):
-            print("Nothing was saved.")
-            return False
+        if credential.provider == CLOUD_PROVIDER_AZURE:
+            warning = azure_sas_warning(credential.secret)
+            if warning:
+                print(warning)
+        while True:
+            result = credential_to_setup_result(credential)
+            outcome = self._check(result)
+            if outcome == CHECK_WORKED:
+                break
+            if outcome == CHECK_STOPPED or not self._ask_name_again(credential, outcome):
+                print("Nothing was saved.")
+                return False
+            self._complete(credential)
         self.save_storage_def_func(self.storage_def_name, result)
         self._offer_to_delete_file()
         return True

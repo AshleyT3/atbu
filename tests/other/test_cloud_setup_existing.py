@@ -47,6 +47,8 @@ from atbu.tools.backup.cloud_setup_existing import (
     azure_sas_warning,
     check_credential,
     credential_to_setup_result,
+    is_azure_sas_refused_error,
+    is_not_found_error,
     parse_azure_sas,
     read_credential_file,
 )
@@ -377,15 +379,19 @@ def _feed_secrets(monkeypatch, secrets: list[str]):
 
 
 class _Recorder:
-    def __init__(self, check_failures: int = 0, region: str = "us-west-2"):
+    def __init__(self, check_failures: int = 0, region: str = "us-west-2", check_errors=None):
         self.check_failures = check_failures
         self.region = region
+        # Exceptions the first checks raise, one per check.
+        self.check_errors = list(check_errors or [])
         self.checked = []
         self.saved = []
         self.region_requests = []
 
     def check(self, result):
         self.checked.append(result)
+        if self.check_errors:
+            raise self.check_errors.pop(0)
         if len(self.checked) <= self.check_failures:
             raise RuntimeError("Test: access denied.")
 
@@ -537,6 +543,127 @@ def test_failed_check_can_be_retried(monkeypatch, tmp_path, capsys, retry_answer
         assert "Nothing was saved." in output
         # Not offered for deletion: nothing was saved.
         assert (tmp_path / "atbu-test-credential.json").exists()
+
+
+def _azure_not_found():
+    import azure.core.exceptions
+
+    return azure.core.exceptions.ResourceNotFoundError("Test: the specified container does not exist.")
+
+
+def test_is_not_found_error():
+    import google.api_core.exceptions
+    import libcloud.storage.types
+
+    assert is_not_found_error(_azure_not_found())
+    assert is_not_found_error(google.api_core.exceptions.NotFound("Test: no such bucket."))
+    assert is_not_found_error(
+        libcloud.storage.types.ContainerDoesNotExistError(
+            value=None, driver=None, container_name="atbu-test-bucket-01"
+        )
+    )
+    assert not is_not_found_error(RuntimeError("Test: access denied."))
+
+
+def test_container_not_found_asks_name_again(monkeypatch, capsys):
+    recorder = _Recorder(check_errors=[_azure_not_found()])
+    _feed_input(monkeypatch, ["atbu-test-container-02"])
+    _feed_secrets(
+        monkeypatch,
+        [f"https://sttest01.blob.core.windows.net/atbu-test-container-01?{_AZURE_SAS}"],
+    )
+
+    assert _setup(recorder, provider=CLOUD_PROVIDER_AZURE).run()
+
+    output = capsys.readouterr().out
+    assert (
+        "Container 'atbu-test-container-01' was not found in storage account 'sttest01'."
+        in output
+    )
+    # Not the hint for a new credential, which does not fit.
+    assert "can take a minute" not in output
+    assert [r.container for r in recorder.checked] == [
+        "atbu-test-container-01",
+        "atbu-test-container-02",
+    ]
+    assert recorder.saved[0][1].container == "atbu-test-container-02"
+
+
+def test_bucket_not_found_enter_stops(monkeypatch, tmp_path, capsys):
+    import libcloud.storage.types
+
+    path = _write_json(tmp_path, "atbu-test-credential.json", _AWS_ATBU_CREDENTIAL)
+    not_found = libcloud.storage.types.ContainerDoesNotExistError(
+        value=None, driver=None, container_name="atbu-test-bucket-01"
+    )
+    recorder = _Recorder(check_errors=[not_found])
+    _feed_input(monkeypatch, [""])
+
+    assert not _setup(recorder, file_path=path).run()
+
+    output = capsys.readouterr().out
+    assert "Bucket 'atbu-test-bucket-01' was not found." in output
+    assert "Nothing was saved." in output
+    assert recorder.saved == []
+
+
+def test_aws_bucket_not_found_new_name_finds_region_again(monkeypatch, tmp_path):
+    import libcloud.storage.types
+
+    path = _write_json(tmp_path, "atbu-test-credential.json", _AWS_ATBU_CREDENTIAL)
+    not_found = libcloud.storage.types.ContainerDoesNotExistError(
+        value=None, driver=None, container_name="atbu-test-bucket-01"
+    )
+    recorder = _Recorder(region="eu-west-2", check_errors=[not_found])
+    _feed_input(monkeypatch, ["atbu-test-bucket-02", "n"])
+
+    assert _setup(recorder, file_path=path).run()
+
+    # The file's region was for the first bucket.
+    assert recorder.region_requests == ["atbu-test-bucket-02"]
+    assert recorder.saved[0][1].other_driver_kv_pairs == {
+        CONFIG_VALUE_NAME_DRIVER_STORAGE_REGION: "eu-west-2"
+    }
+
+
+def test_azure_sas_refused_explains_and_asks_name_again(monkeypatch, capsys):
+    import azure.core.exceptions
+
+    refused = azure.core.exceptions.ClientAuthenticationError(
+        "Test: server failed to authenticate the request."
+    )
+    assert is_azure_sas_refused_error(refused)
+    assert not is_azure_sas_refused_error(_azure_not_found())
+    recorder = _Recorder(check_errors=[refused])
+    _feed_input(monkeypatch, ["atbu-test-container-02"])
+    _feed_secrets(
+        monkeypatch,
+        [f"https://sttest01.blob.core.windows.net/atbu-test-container-01?{_AZURE_SAS}"],
+    )
+
+    assert _setup(recorder, provider=CLOUD_PROVIDER_AZURE).run()
+
+    output = capsys.readouterr().out
+    assert "The SAS did not work for container 'atbu-test-container-01'." in output
+    assert "works only for the container it was made for" in output
+    # Retrying the same SAS and container would not help.
+    assert "can take a minute" not in output and "Try again?" not in output
+    assert recorder.saved[0][1].container == "atbu-test-container-02"
+
+
+def test_azure_prompt_names_the_portal_fields(monkeypatch, capsys):
+    recorder = _Recorder()
+    _feed_input(monkeypatch, [])
+    prompts = _feed_secrets(
+        monkeypatch,
+        [f"https://sttest01.blob.core.windows.net/atbu-test-container-01?{_AZURE_SAS}"],
+    )
+
+    assert _setup(recorder, provider=CLOUD_PROVIDER_AZURE).run()
+
+    output = capsys.readouterr().out
+    assert '"Blob SAS URL"' in output and '"Blob SAS token"' in output
+    assert prompts == [("the Blob SAS URL or token", True)]
 
 
 def test_file_for_another_provider_refused(tmp_path):
