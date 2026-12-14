@@ -12,9 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 r"""'atbu cloud script': write a short setup script the user reads, then runs
-in their cloud provider's browser terminal (e.g., AWS CloudShell), signed in
-there as themselves. atbu never runs it, and never has access to the cloud
-account.
+in their cloud provider's browser terminal (AWS CloudShell, Azure Cloud Shell),
+signed in there as themselves. atbu never runs it, and never has access to the
+cloud account.
 
 The script creates the bucket (or uses an existing one that already has what
 atbu needs) and a credential limited to it, the same as 'atbu cloud create'
@@ -29,6 +29,7 @@ readable only by the user, and the user is told to delete it once downloaded.
 import json
 import os
 import secrets
+import string
 import time
 from datetime import datetime
 from typing import Optional
@@ -45,10 +46,25 @@ from .cloud_setup_aws import (
     user_policy_document,
     user_policy_name,
 )
+from .cloud_setup_azure import (
+    AZURE_DEFAULT_RESOURCE_GROUP_NAME,
+    AZURE_LOCATION_BY_UTC_OFFSET,
+    AZURE_MAX_CONTAINER_POLICIES,
+    AZURE_SAS_POLICY_DEFAULT_YEARS,
+    AZURE_SAS_POLICY_PERMISSIONS,
+    AZURE_STORAGE_ACCOUNT_NAME_PREFIX,
+    AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH,
+    container_name_from_storage_def_name,
+    policy_id_from_storage_def_name,
+)
 from .cloud_setup_existing import ATBU_CREDENTIAL_FILE_VERSION
 
 AWS_CLOUDSHELL_URL = "https://console.aws.amazon.com/cloudshell/home"
 AWS_CONSOLE_URL = "https://console.aws.amazon.com"
+AZURE_CLOUD_SHELL_URL = "https://shell.azure.com"
+AZURE_PORTAL_URL = "https://portal.azure.com"
+# Used when the PC's UTC offset suggests no location.
+AZURE_SCRIPT_DEFAULT_LOCATION = "eastus"
 
 # Stands for the bucket name in the policy document; the script puts its
 # BUCKET setting there, so the policy follows an edited bucket name.
@@ -61,6 +77,26 @@ def credential_file_name(storage_def_name: str) -> str:
 
 def script_file_name(provider: str, storage_def_name: str, now: datetime) -> str:
     return f"{now:%Y%m%d-%H%M}-atbu-{storage_def_name}-{provider}-setup.sh"
+
+
+def _closing_lines(storage_def_name: str, download_how: str) -> str:
+    """The script's last lines: what to do next. The script deletes nothing
+    itself; the user deletes the credential file once it is downloaded."""
+    return f"""echo
+echo "Done. Next:"
+echo "  1. Download $(pwd)/$CREDENTIAL_FILE ({download_how})."
+echo "  2. Delete it here (the terminal keeps your files): rm $CREDENTIAL_FILE"
+echo "     This script holds no secret; to delete it too: rm $(basename "$0")"
+echo "  3. On your computer: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>"
+"""
+
+
+def _check_credential_file_lines() -> str:
+    return """if [ -e "$CREDENTIAL_FILE" ]; then
+    echo "$CREDENTIAL_FILE already exists. Download it and delete it, or change CREDENTIAL_FILE." >&2
+    exit 1
+fi
+"""
 
 
 def aws_setup_script(
@@ -99,11 +135,7 @@ CREDENTIAL_FILE="{credential_file_name(storage_def_name)}"
 set -euo pipefail
 umask 077
 
-if [ -e "$CREDENTIAL_FILE" ]; then
-    echo "$CREDENTIAL_FILE already exists. Download it and delete it, or change CREDENTIAL_FILE." >&2
-    exit 1
-fi
-if aws iam get-user --user-name "$USER_NAME" >/dev/null 2>&1; then
+{_check_credential_file_lines()}if aws iam get-user --user-name "$USER_NAME" >/dev/null 2>&1; then
     echo "IAM user $USER_NAME already exists, and is not changed. Change USER_NAME." >&2
     exit 1
 fi
@@ -151,12 +183,143 @@ with open(os.environ["CREDENTIAL_FILE"], "x") as file:
                "key": key["AccessKeyId"], "secret": key["SecretAccessKey"]}}, file, indent=2)
 '
 
-echo
-echo "Done. Next:"
-echo "  1. Download $(pwd)/$CREDENTIAL_FILE (Actions > Download file)."
-echo "  2. Delete it here (CloudShell keeps your files): rm $CREDENTIAL_FILE"
-echo "  3. On your computer: atbu cloud add {storage_def_name} --file <the downloaded file>"
-"""
+{_closing_lines(storage_def_name, "Actions > Download file")}"""
+
+
+def suggest_azure_location(utc_offset_seconds: int) -> str:
+    hours = round(utc_offset_seconds / 3600)
+    return AZURE_LOCATION_BY_UTC_OFFSET.get(hours, AZURE_SCRIPT_DEFAULT_LOCATION)
+
+
+def azure_setup_script(
+    *,
+    storage_def_name: str,
+    resource_group: str,
+    location: str,
+    storage_account: str,
+    container: str,
+    policy_id: str,
+    years: int,
+    written_on: datetime,
+) -> str:
+    return f"""#!/bin/bash
+# atbu setup script for Azure, written by atbu v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
+# Run it in Azure Cloud Shell (Bash), signed in to the Azure account you back
+# up to. It uses Cloud Shell's current subscription (shown when it starts; to
+# use another: az account set --subscription <name or ID>). Run it with:
+#     bash <this file>
+#
+# It creates (or uses, if they exist):
+#   - resource group RESOURCE_GROUP in LOCATION;
+#   - storage account STORAGE_ACCOUNT: Standard LRS, Hot, HTTPS only, TLS 1.2
+#     minimum, no public access;
+#   - container CONTAINER, not public;
+#   - access policy POLICY on the container: {AZURE_SAS_POLICY_PERMISSIONS} = read, create and
+#     list only (no overwrite, no delete), for YEARS years. Deleting the
+#     policy revokes the credential.
+# Then it makes a SAS for that policy (signed with the storage account key,
+# which is not saved), and saves it with the account and container to
+# CREDENTIAL_FILE, for: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
+# It never deletes or changes anything that already exists. (If the
+# subscription has never used Azure Storage, it registers it for that.)
+
+# Settings: change them here before running, if you like.
+RESOURCE_GROUP="{resource_group}"
+LOCATION="{location}"
+STORAGE_ACCOUNT="{storage_account}"
+CONTAINER="{container}"
+POLICY="{policy_id}"
+YEARS={years}
+CREDENTIAL_FILE="{credential_file_name(storage_def_name)}"
+
+set -euo pipefail
+umask 077
+
+{_check_credential_file_lines()}echo "Subscription: $(az account show --query name --output tsv)"
+
+if [ "$(az provider show --namespace Microsoft.Storage --query registrationState --output tsv)" != "Registered" ]; then
+    echo "Registering the subscription for Azure Storage (takes a little while)..."
+    az provider register --namespace Microsoft.Storage --wait
+fi
+
+# az may print true/false in either case: compared in lowercase (${{X,,}}).
+GROUP_EXISTS="$(az group exists --name "$RESOURCE_GROUP")"
+if [ "${{GROUP_EXISTS,,}}" = "true" ]; then
+    LOCATION="$(az group show --name "$RESOURCE_GROUP" --query location --output tsv)"
+    echo "Using existing resource group $RESOURCE_GROUP ($LOCATION)."
+else
+    echo "Creating resource group $RESOURCE_GROUP in $LOCATION..."
+    az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+fi
+
+if az storage account show --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
+    SHARED_KEY="$(az storage account show --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" \\
+        --query allowSharedKeyAccess --output tsv)"
+    if [ "${{SHARED_KEY,,}}" = "false" ]; then
+        echo "Storage account $STORAGE_ACCOUNT does not allow account keys (needed to make the" >&2
+        echo "SAS), and is not changed. Change STORAGE_ACCOUNT." >&2
+        exit 1
+    fi
+    echo "Using existing storage account $STORAGE_ACCOUNT."
+else
+    echo "Creating storage account $STORAGE_ACCOUNT (takes a little while)..."
+    az storage account create --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" \\
+        --location "$LOCATION" --sku Standard_LRS --kind StorageV2 --access-tier Hot \\
+        --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false \\
+        --allow-shared-key-access true --output none
+fi
+
+# The account key signs the SAS. It is passed in the environment, not on
+# command lines, and is not saved.
+export AZURE_STORAGE_ACCOUNT="$STORAGE_ACCOUNT"
+AZURE_STORAGE_KEY="$(az storage account keys list --account-name "$STORAGE_ACCOUNT" \\
+    --resource-group "$RESOURCE_GROUP" --query "[0].value" --output tsv --only-show-errors)"
+export AZURE_STORAGE_KEY
+
+CONTAINER_EXISTS="$(az storage container exists --name "$CONTAINER" --query exists --output tsv)"
+if [ "${{CONTAINER_EXISTS,,}}" = "true" ]; then
+    echo "Using existing container $CONTAINER."
+else
+    echo "Creating container $CONTAINER..."
+    az storage container create --name "$CONTAINER" --public-access off --output none
+fi
+
+# The container's access policy names, one per line (none: an empty list).
+POLICIES="$(az storage container policy list --container-name "$CONTAINER" --query 'keys(@ || `{{}}`)' \\
+    --output tsv | tr '\\t' '\\n')"
+if grep --quiet --line-regexp --fixed-strings "$POLICY" <<< "$POLICIES"; then
+    echo "Container $CONTAINER already has access policy $POLICY, which is not changed. Change POLICY." >&2
+    exit 1
+fi
+if [ "$(grep --count . <<< "$POLICIES")" -ge {AZURE_MAX_CONTAINER_POLICIES} ]; then
+    echo "Container $CONTAINER already has {AZURE_MAX_CONTAINER_POLICIES} access policies, the most Azure allows." >&2
+    exit 1
+fi
+EXPIRY="$(date -u -d "+$YEARS years" +%Y-%m-%dT%H:%MZ)"
+echo "Adding access policy $POLICY ({AZURE_SAS_POLICY_PERMISSIONS}, expires $EXPIRY)..."
+az storage container policy create --container-name "$CONTAINER" --name "$POLICY" \\
+    --permissions {AZURE_SAS_POLICY_PERMISSIONS} --expiry "$EXPIRY" --output none
+
+# The SAS goes straight to the file: never on screen.
+echo "Creating the SAS, saved to $CREDENTIAL_FILE..."
+az storage container generate-sas --name "$CONTAINER" --policy-name "$POLICY" --output tsv \\
+    | CONTAINER="$CONTAINER" CREDENTIAL_FILE="$CREDENTIAL_FILE" python3 -c '
+import json, os, sys
+with open(os.environ["CREDENTIAL_FILE"], "x") as file:
+    json.dump({{"atbu_credential_version": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_AZURE}",
+               "container": os.environ["CONTAINER"], "key": os.environ["AZURE_STORAGE_ACCOUNT"],
+               "secret": sys.stdin.read().strip()}}, file, indent=2)
+'
+echo "To revoke this credential later, delete access policy $POLICY of container"
+echo "$CONTAINER (storage account $STORAGE_ACCOUNT)."
+{_closing_lines(storage_def_name, "Manage files > Download")}"""
+
+
+def _generate_azure_storage_account_name() -> str:
+    alphabet = string.ascii_lowercase + string.digits
+    return AZURE_STORAGE_ACCOUNT_NAME_PREFIX + "".join(
+        secrets.choice(alphabet) for _ in range(AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH)
+    )
 
 
 def write_setup_script(
@@ -168,7 +331,7 @@ def write_setup_script(
     utc_offset_seconds: Optional[int] = None,
 ) -> str:
     """Write the provider's setup script; returns its path. Never overwrites."""
-    if provider != CLOUD_PROVIDER_AWS:
+    if provider not in (CLOUD_PROVIDER_AWS, CLOUD_PROVIDER_AZURE):
         raise InvalidCommandLineArgument(
             f"A setup script for {CLOUD_PROVIDER_DISPLAY_NAMES[provider]} is not available yet. "
             f"Use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}', or set it up in the "
@@ -181,13 +344,25 @@ def write_setup_script(
     out_folder = out_folder or os.getcwd()
     if not os.path.isdir(out_folder):
         raise InvalidCommandLineArgument(f"The folder was not found: {out_folder}")
-    script = aws_setup_script(
-        storage_def_name=storage_def_name,
-        bucket=f"{AWS_NAME_PREFIX}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}",
-        region=suggest_region(utc_offset_seconds),
-        user_name=user_name_from_storage_def_name(storage_def_name),
-        written_on=now,
-    )
+    if provider == CLOUD_PROVIDER_AWS:
+        script = aws_setup_script(
+            storage_def_name=storage_def_name,
+            bucket=f"{AWS_NAME_PREFIX}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}",
+            region=suggest_region(utc_offset_seconds),
+            user_name=user_name_from_storage_def_name(storage_def_name),
+            written_on=now,
+        )
+    else:
+        script = azure_setup_script(
+            storage_def_name=storage_def_name,
+            resource_group=AZURE_DEFAULT_RESOURCE_GROUP_NAME,
+            location=suggest_azure_location(utc_offset_seconds),
+            storage_account=_generate_azure_storage_account_name(),
+            container=container_name_from_storage_def_name(storage_def_name),
+            policy_id=policy_id_from_storage_def_name(storage_def_name),
+            years=AZURE_SAS_POLICY_DEFAULT_YEARS,
+            written_on=now,
+        )
     path = os.path.join(out_folder, script_file_name(provider, storage_def_name, now))
     # Unix line endings: the script runs in a Linux terminal.
     with open(path, "x", encoding="utf-8", newline="\n") as file:
@@ -195,19 +370,38 @@ def write_setup_script(
     return path
 
 
-def print_aws_script_steps(path: str, storage_def_name: str):
+def print_script_steps(provider: str, path: str, storage_def_name: str):
     file_name = os.path.basename(path)
-    print(f"Wrote the AWS setup script: {path}")
+    if provider == CLOUD_PROVIDER_AWS:
+        terminal = "AWS CloudShell"
+        settings = "bucket name, region, IAM user name"
+        open_lines = [
+            f"Open AWS CloudShell, signed in to the AWS account you back up to:",
+            f"    {AWS_CLOUDSHELL_URL}",
+            f"Or, go to {AWS_CONSOLE_URL} and search for \"CloudShell\".",
+        ]
+        upload_how = "Actions > Upload file"
+    else:
+        terminal = "Azure Cloud Shell"
+        settings = "resource group, location, storage account, container"
+        open_lines = [
+            f"Open Azure Cloud Shell (choose Bash), signed in to the Azure account you",
+            f"back up to:",
+            f"    {AZURE_CLOUD_SHELL_URL}",
+            f"Or, go to {AZURE_PORTAL_URL} and search for \"Cloud Shell\".",
+        ]
+        upload_how = "Manage files > Upload"
+    print(f"Wrote the {CLOUD_PROVIDER_DISPLAY_NAMES[provider]} setup script: {path}")
     print()
     print(f"Read it first: it shows everything it will do, and you can change the")
-    print(f"settings at its top (bucket name, region, IAM user name). Then:")
+    print(f"settings at its top ({settings}). Then:")
     print()
-    print(f"  1. Open AWS CloudShell, signed in to the AWS account you back up to:")
-    print(f"         {AWS_CLOUDSHELL_URL}")
-    print(f"     Or, go to {AWS_CONSOLE_URL} and search for \"CloudShell\".")
-    print(f"  2. Upload the script: Actions > Upload file, choose {file_name}")
+    print(f"  1. {open_lines[0]}")
+    for line in open_lines[1:]:
+        print(f"     {line}")
+    print(f"  2. Upload the script: {upload_how}, choose {file_name}")
     print(f"  3. Run it: bash {file_name}")
-    print(f"  4. Download the credential file it names, and delete it in CloudShell,")
+    print(f"  4. Download the credential file it names, and delete it in {terminal},")
     print(f"     as the script says when it is done.")
     print(f"  5. On this computer:")
     print(f"         {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>")
@@ -220,4 +414,4 @@ def handle_cloud_script(args, storage_def_name: str):
         storage_def_name=storage_def_name,
         out_folder=getattr(args, "out", None),
     )
-    print_aws_script_steps(path, storage_def_name)
+    print_script_steps(provider, path, storage_def_name)

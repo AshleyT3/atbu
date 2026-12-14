@@ -38,6 +38,7 @@ from atbu.tools.backup.command_line import create_argparse
 from atbu.tools.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CLOUD_PROVIDER_AZURE,
+    CLOUD_PROVIDER_GCS,
 )
 
 _STORAGE_DEF_NAME = "atbu-test-script"
@@ -64,6 +65,32 @@ case "$1 $2" in
         done ;;
     "iam create-access-key")
         echo '{"AccessKey": {"AccessKeyId": "AKIATESTDATA00000002", "SecretAccessKey": "test-data-secret-access-key-2"}}' ;;
+esac
+exit 0
+"""
+
+
+_AZURE_ACCOUNT_KEY = "test-data-account-key"
+_AZURE_SAS = "si=atbu-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature"
+
+# A fake 'az' command, like the fake 'aws' command above.
+_FAKE_AZ = r"""#!/bin/bash
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+    "account show"*) echo "Test Subscription" ;;
+    "provider show"*) echo "$FAKE_PROVIDER_STATE" ;;
+    "group exists"*) echo "$FAKE_GROUP_EXISTS" ;;
+    "group show"*) echo "westus3" ;;
+    "storage account show"*"allowSharedKeyAccess"*) echo "$FAKE_SHARED_KEY" ;;
+    "storage account show"*) exit "$FAKE_ACCOUNT_EXISTS_EXIT" ;;
+    "storage account keys list"*) echo "test-data-account-key" ;;
+    "storage container exists"*) echo "$FAKE_CONTAINER_EXISTS" ;;
+    # Like az: the policy names, tab-separated.
+    "storage container policy list"*) printf '%s\n' "$FAKE_POLICIES" ;;
+    "storage container generate-sas"*)
+        # The account key must come from the environment.
+        if [ "$AZURE_STORAGE_KEY" != "test-data-account-key" ]; then exit 3; fi
+        echo "si=atbu-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature" ;;
 esac
 exit 0
 """
@@ -113,31 +140,37 @@ def _run_aws_script(
     versioning="Enabled",
     location="None",
 ):
-    script_path = _write_aws_script(tmp_path)
+    return _run_script(
+        tmp_path,
+        script_path=_write_aws_script(tmp_path),
+        fake_name="aws",
+        fake_source=_FAKE_AWS,
+        fake_env={
+            "FAKE_USER_EXISTS_EXIT": "0" if user_exists else "1",
+            "FAKE_BUCKET_EXISTS_EXIT": "0" if bucket_exists else "1",
+            "FAKE_VERSIONING": versioning,
+            "FAKE_LOCATION": location,
+        },
+    )
+
+
+def _run_script(tmp_path, *, script_path, fake_name, fake_source, fake_env):
     work = tmp_path / "work"
     work.mkdir()
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
-    with open(fake_bin / "aws", "w", encoding="utf-8", newline="\n") as file:
-        file.write(_FAKE_AWS)
+    with open(fake_bin / fake_name, "w", encoding="utf-8", newline="\n") as file:
+        file.write(fake_source)
     python = sys.executable.replace("\\", "/")
     with open(fake_bin / "python3", "w", encoding="utf-8", newline="\n") as file:
         file.write(f'#!/bin/bash\nexec "{python}" "$@"\n')
     log = tmp_path / "aws-calls.txt"
     policy = tmp_path / "policy.json"
     command = (
-        f'chmod +x fake-bin/aws fake-bin/python3 && export PATH="$PWD/fake-bin:$PATH" '
+        f'chmod +x fake-bin/{fake_name} fake-bin/python3 && export PATH="$PWD/fake-bin:$PATH" '
         f'&& cd work && bash "../{os.path.basename(script_path)}"'
     )
-    env = dict(
-        os.environ,
-        FAKE_LOG=str(log),
-        FAKE_POLICY_FILE=str(policy),
-        FAKE_USER_EXISTS_EXIT="0" if user_exists else "1",
-        FAKE_BUCKET_EXISTS_EXIT="0" if bucket_exists else "1",
-        FAKE_VERSIONING=versioning,
-        FAKE_LOCATION=location,
-    )
+    env = dict(os.environ, FAKE_LOG=str(log), FAKE_POLICY_FILE=str(policy), **fake_env)
     completed = subprocess.run(
         [_BASH, "-c", command],
         cwd=tmp_path,
@@ -174,10 +207,21 @@ def test_script_settings_filled_in(tmp_path):
     )
 
 
+@pytest.mark.parametrize("provider", [CLOUD_PROVIDER_AWS, CLOUD_PROVIDER_AZURE])
+def test_script_lines_readable(tmp_path, provider):
+    # Long commands are continued on the next line (a lost "\\" joins them).
+    path = write_setup_script(
+        provider=provider, storage_def_name=_STORAGE_DEF_NAME, out_folder=str(tmp_path), now=_NOW
+    )
+    with open(path, encoding="utf-8") as file:
+        long_lines = [line for line in file if len(line.rstrip("\n")) > 120]
+    assert long_lines == []
+
+
 def test_script_for_other_providers_not_available_yet(tmp_path):
     with pytest.raises(InvalidCommandLineArgument, match="not available yet"):
         write_setup_script(
-            provider=CLOUD_PROVIDER_AZURE,
+            provider=CLOUD_PROVIDER_GCS,
             storage_def_name=_STORAGE_DEF_NAME,
             out_folder=str(tmp_path),
         )
@@ -305,3 +349,188 @@ def test_script_command(monkeypatch, tmp_path, capsys):
     assert f"Wrote the AWS setup script: {written[0]}" in output
     assert 'Or, go to https://console.aws.amazon.com and search for "CloudShell".' in output
     assert f"cloud add {_STORAGE_DEF_NAME} --file <the downloaded file>" in output
+
+
+#
+# Azure.
+#
+
+
+def _run_azure_script(
+    tmp_path,
+    *,
+    provider_state="Registered",
+    group_exists="false",
+    account_exists=False,
+    shared_key="True",
+    container_exists="False",
+    policies=(),
+):
+    script_path = write_setup_script(
+        provider=CLOUD_PROVIDER_AZURE,
+        storage_def_name=_STORAGE_DEF_NAME,
+        out_folder=str(tmp_path),
+        now=_NOW,
+        utc_offset_seconds=_UTC_OFFSET_SECONDS,
+    )
+    return _run_script(
+        tmp_path,
+        script_path=script_path,
+        fake_name="az",
+        fake_source=_FAKE_AZ,
+        fake_env={
+            "FAKE_PROVIDER_STATE": provider_state,
+            "FAKE_GROUP_EXISTS": group_exists,
+            "FAKE_ACCOUNT_EXISTS_EXIT": "0" if account_exists else "1",
+            "FAKE_SHARED_KEY": shared_key,
+            "FAKE_CONTAINER_EXISTS": container_exists,
+            "FAKE_POLICIES": "\t".join(policies),
+        },
+    )
+
+
+def _az_commands(calls) -> list[str]:
+    # The command words, up to the first option.
+    return [call.split(" --")[0].strip() for call in calls]
+
+
+@needs_bash
+def test_azure_script_creates_everything(tmp_path):
+    script_path, completed, calls, work, _ = _run_azure_script(tmp_path)
+
+    assert completed.returncode == 0, completed.stderr
+    assert _az_commands(calls) == [
+        "account show",
+        "provider show",
+        "group exists",
+        "group create",
+        "storage account show",
+        "storage account create",
+        "storage account keys list",
+        "storage container exists",
+        "storage container create",
+        "storage container policy list",
+        "storage container policy create",
+        "storage container generate-sas",
+    ]
+    account = _script_setting(script_path, "STORAGE_ACCOUNT")
+    assert "--location westus2" in calls[3]
+    create_account = calls[5]
+    for setting in (
+        "--sku Standard_LRS",
+        "--https-only true",
+        "--min-tls-version TLS1_2",
+        "--allow-blob-public-access false",
+    ):
+        assert setting in create_account
+    assert "--public-access off" in calls[8]
+    assert "--permissions rcl" in calls[10]
+    # The policy expires in 5 years (the year is enough here).
+    assert f"--expiry {datetime.now().year + 5}-" in calls[10]
+    # The account key is never on a command line, and the SAS never on screen.
+    assert not any(_AZURE_ACCOUNT_KEY in call for call in calls)
+    assert _AZURE_SAS not in completed.stdout + completed.stderr
+    credential = read_credential_file(str(work / credential_file_name(_STORAGE_DEF_NAME)))
+    assert (credential.provider, credential.container, credential.key, credential.secret) == (
+        "azure",
+        _STORAGE_DEF_NAME,
+        account,
+        _AZURE_SAS,
+    )
+    assert "delete access policy atbu-atbu-test-script" in completed.stdout
+
+
+@needs_bash
+def test_azure_script_uses_existing_resources_as_they_are(tmp_path):
+    _, completed, calls, work, _ = _run_azure_script(
+        tmp_path,
+        provider_state="NotRegistered",
+        group_exists="true",
+        account_exists=True,
+        # az may print booleans capitalized.
+        container_exists="True",
+        policies=("test-policy-1", "test-policy-2"),
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    commands = _az_commands(calls)
+    assert "provider register" in commands
+    for command in ("group create", "storage account create", "storage container create"):
+        assert command not in commands
+    assert "Using existing resource group rg-atbu-backups (westus3)." in completed.stdout
+    assert (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "kwargs,message",
+    [
+        ({"account_exists": True, "shared_key": "false"}, "does not allow account keys"),
+        ({"account_exists": True, "shared_key": "False"}, "does not allow account keys"),
+        (
+            {"container_exists": "true", "policies": ("test-policy-1", "atbu-atbu-test-script")},
+            "which is not changed",
+        ),
+        (
+            {"container_exists": "true", "policies": tuple(f"test-policy-{i}" for i in range(5))},
+            "the most Azure allows",
+        ),
+    ],
+)
+def test_azure_script_stops_before_changing_existing_resources(tmp_path, kwargs, message):
+    _, completed, calls, work, _ = _run_azure_script(tmp_path, **kwargs)
+
+    assert completed.returncode == 1
+    assert message in completed.stderr
+    assert not any(
+        c.endswith((" policy create", " generate-sas")) for c in _az_commands(calls)
+    )
+    assert not (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
+
+
+def test_azure_script_never_deletes():
+    from atbu.tools.backup.cloud_script import azure_setup_script
+
+    script = azure_setup_script(
+        storage_def_name=_STORAGE_DEF_NAME,
+        resource_group="rg-atbu-test",
+        location="westus2",
+        storage_account="atbutestaccount01",
+        container="atbu-test-container-01",
+        policy_id="atbu-test-policy",
+        years=5,
+        written_on=_NOW,
+    )
+    lines = [line.strip() for line in script.splitlines()]
+    commands = [line for line in lines if line and not line.startswith(("#", "echo"))]
+    assert not any("delete" in line or line.startswith("rm ") for line in commands)
+
+
+def test_script_closing_says_to_delete_the_files():
+    from atbu.tools.backup.cloud_script import aws_setup_script
+
+    script = aws_setup_script(
+        storage_def_name=_STORAGE_DEF_NAME,
+        bucket="atbu-test-bucket-01",
+        region="us-west-2",
+        user_name="atbu-test-user",
+        written_on=_NOW,
+    )
+    assert 'rm $CREDENTIAL_FILE"' in script
+    assert 'to delete it too: rm $(basename "$0")"' in script
+
+
+def test_script_command_azure_steps(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(
+        creds_cmdline, "check_new_storage_def_name", lambda storage_def_name: storage_def_name
+    )
+    args = create_argparse().parse_args(
+        ["cloud", "script", _STORAGE_DEF_NAME, "--provider", "azure", "--out", str(tmp_path)]
+    )
+    args.func(args)
+
+    output = capsys.readouterr().out
+    assert "Wrote the Azure setup script:" in output
+    assert "https://shell.azure.com" in output
+    assert 'Or, go to https://portal.azure.com and search for "Cloud Shell".' in output
+    assert "Manage files > Upload" in output
