@@ -396,6 +396,9 @@ def prompt_for_setup_way(storage_def_name: str) -> str:
     print(f"     in its portal): enter it. atbu never signs in to your account.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name>)")
     print()
+    print(f"For general steps to set it up by hand in your provider's portal:")
+    print(f"     {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_GUIDE} <provider>")
+    print()
     ways = {"1": SETUP_WAY_CREATE, "2": SETUP_WAY_SCRIPT, "3": SETUP_WAY_ADD}
     while True:
         a = input("Choose 1, 2 or 3: ").strip()
@@ -472,12 +475,20 @@ def _handle_cloud(args):
         CLOUD_SUBCMD_ADD,
         CLOUD_SUBCMD_SCRIPT,
         CLOUD_SUBCMD_SET_CREDENTIAL,
+        CLOUD_SUBCMD_GUIDE,
     ):
         raise InvalidCommandLineArgument(f"Unknown cloud command: {args.subcmd}")
 
     # Disable MP queued logging to ensure any console
     # logging is in sync with print statements.
     switch_to_non_queued_logging()
+
+    if args.subcmd == CLOUD_SUBCMD_GUIDE:
+        # pylint: disable=import-outside-toplevel
+        from .cloud_guide import print_guide
+
+        print_guide(args.provider, args.bucket)
+        return 0
 
     if args.subcmd == CLOUD_SUBCMD_SET_CREDENTIAL:
         # pylint: disable=import-outside-toplevel

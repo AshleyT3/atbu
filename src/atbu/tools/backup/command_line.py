@@ -1586,6 +1586,37 @@ Examples:
 service account key .json, or an AWS access key .csv. If not given, you are
 asked for the credential (hidden input).""",
     )
+
+    parser_cloud_guide = subparser_cloud.add_parser(
+        CLOUD_SUBCMD_GUIDE,
+        parents=[parser_common],
+        formatter_class=argparse.RawTextHelpFormatter,
+        help="""Show general steps to set up a cloud backup destination by hand in your provider's portal.""",
+        description=f"""
+Show general steps to set up a cloud backup destination by hand, in your cloud
+provider's portal: a private bucket (or container) and a credential limited to
+it, as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}' makes. The last step is
+'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'. atbu does not sign in to your account.
+
+Examples:
+
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_GUIDE} {CLOUD_PROVIDER_AWS} --bucket my-backup-bucket
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_GUIDE} {CLOUD_PROVIDER_AZURE}
+    {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_GUIDE} {CLOUD_PROVIDER_GCS}
+""",
+    )
+    parser_cloud_guide.add_argument(
+        "provider",
+        choices=CLOUD_PROVIDERS,
+        help="The cloud provider.",
+    )
+    parser_cloud_guide.add_argument(
+        "--bucket",
+        type=str,
+        default=None,
+        help="""AWS: the bucket's name, filled in the IAM policy shown (else <bucket>,
+to replace by hand).""",
+    )
     parser_cloud.set_defaults(func=handle_cloud)
 
     #
