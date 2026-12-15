@@ -7,6 +7,7 @@
 
    overview
    getting-started
+   cloud-setup
    backup-restore-walkthrough
    securing-with-yubikey
    technotes
