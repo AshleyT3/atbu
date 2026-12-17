@@ -703,6 +703,11 @@ CREATE TRIGGER IF NOT EXISTS create_backup_file_info_trigger BEFORE INSERT ON ba
             )
 
         db.optimize()
+        # PRAGMA optimize can write (it may run ANALYZE). The connection does not
+        # autocommit, so without this commit SQLite's write lock stays held, and
+        # reading the DB file (e.g., the pre-read in open_db) fails on Windows
+        # once it reaches SQLite's lock bytes at 1 GiB: Errno 13, Permission denied.
+        db.commit()
 
         _, _, _, post_update_db_ver = DbCommonOperations.get_backup_db_root_info(db)
         if post_update_db_ver != DbSchema.VERSION:
