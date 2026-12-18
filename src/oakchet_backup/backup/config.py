@@ -225,7 +225,7 @@ class AtbuConfigNode:
 class AtbuConfig(AtbuConfigNode):
 
     STARTING_CONFIG = {
-        CONFIG_VALUE_NAME_CONFIG_NAME: ATBU_CONFIG_NAME,
+        CONFIG_VALUE_NAME_CONFIG_NAME: CONFIG_NAME_CURRENT,
         CONFIG_VALUE_NAME_VERSION: ATBU_CONFIG_FILE_VERSION_STRING_CURRENT,
         CONFIG_SECTION_GENERAL: {},
         CONFIG_SECTION_STORAGE_DEFINITIONS: {},
@@ -432,7 +432,7 @@ configuration, you can choose to have one created for you.
             raise
         if (
             not cfg.get(CONFIG_VALUE_NAME_CONFIG_NAME)
-            or cfg[CONFIG_VALUE_NAME_CONFIG_NAME] != ATBU_CONFIG_NAME
+            or cfg[CONFIG_VALUE_NAME_CONFIG_NAME] not in CONFIG_NAMES_ACCEPTED
         ):
             logging.error(f"The config name is invalid: {self._path}")
             raise InvalidConfigurationFile(f"The config name is invalid: {self._path}")
@@ -462,9 +462,9 @@ configuration, you can choose to have one created for you.
     def validate_name_version(self):
         name = self.get_name()
         version = self.version
-        if name != ATBU_CONFIG_NAME:
+        if name not in CONFIG_NAMES_ACCEPTED:
             raise InvalidConfiguration(
-                f"Invalid config name: Expected='{ATBU_CONFIG_NAME}' but got '{name}'"
+                f"Invalid config name: Expected one of {CONFIG_NAMES_ACCEPTED} but got '{name}'"
             )
         if version != ATBU_CONFIG_FILE_VERSION_STRING_CURRENT:
             raise InvalidConfiguration(

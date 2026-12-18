@@ -14,7 +14,8 @@
 r"""Names that existing backups depend on: they are written to disk, the OS
 keyring or backup storage. A renamed product must still find them, so each
 one is pinned to its literal value here. A new name can be added for new
-items, but code must keep reading these.
+items, but code must keep reading these. A new name joins this list once
+it is written.
 """
 
 import pytest
@@ -53,6 +54,8 @@ from oakchet_backup.backup import backup_constants, cloud_setup_existing, consta
         # Credential files made by 'cloud script', and a user's environment.
         (cloud_setup_existing, "ATBU_CREDENTIAL_VERSION_NAME", "atbu_credential_version"),
         (constants, "ENV_GCS_OAUTH_CLIENT_FILE", "ATBU_GCS_OAUTH_CLIENT_FILE"),
+        # Names written since the rename to OakChet Backup.
+        (constants, "CONFIG_NAME_CURRENT", "OakChet Backup Configuration"),
     ],
 )
 def test_existing_data_name_is_unchanged(module, name, value):

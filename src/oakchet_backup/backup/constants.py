@@ -132,6 +132,10 @@ ATBU_BACKUP_COMPRESSION_DEFAULTS = {
 }
 
 ATBU_CONFIG_NAME = f"{ATBU_ACRONUM_U} Configuration"
+# A new configuration gets CONFIG_NAME_CURRENT. One with ATBU_CONFIG_NAME (made
+# before the rename) is still read, and keeps its name when saved again.
+CONFIG_NAME_CURRENT = "OakChet Backup Configuration"
+CONFIG_NAMES_ACCEPTED = [CONFIG_NAME_CURRENT, ATBU_CONFIG_NAME]
 
 ATBU_CONFIG_FILE_MAJOR_VERSION = 0
 ATBU_CONFIG_FILE_MINOR_VERSION = 3
