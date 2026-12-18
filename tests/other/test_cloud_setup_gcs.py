@@ -202,16 +202,16 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     assert "*** SETUP SUCCESS ***" in output
     assert "  1) test-project-00 (Test Project 00)\n" in output
     # The service account email (can be long) is on a line of its own.
-    assert f"\n    {_test_sa_email('atbu-test-backup-01')}\n" in output
+    assert f"\n    {_test_sa_email('oakchet-test-backup-01')}\n" in output
     # Billing is not checked (it would need one more consent checkbox).
     assert "billing" not in output.lower()
     assert provider.project.project_id == "test-project-01"
     bucket_name = provider.bucket
-    assert re.fullmatch(r"atbu-[0-9a-f]{12}", bucket_name)
-    sa_email = _test_sa_email("atbu-test-backup-01")
+    assert re.fullmatch(r"oakchet-[0-9a-f]{12}", bucket_name)
+    sa_email = _test_sa_email("oakchet-test-backup-01")
     assert _creating_calls(api) == [
         ("create_bucket", bucket_name, "us-west1"),
-        ("create_service_account", "atbu-test-backup-01", f"atbu backup to {bucket_name}"),
+        ("create_service_account", "oakchet-test-backup-01", f"atbu backup to {bucket_name}"),
         (
             "add_bucket_roles",
             bucket_name,
@@ -269,6 +269,26 @@ def test_existing_bucket_and_service_account_used(monkeypatch):
     ]
     assert saved[0][1].container == "atbu-test-bucket-01"
     assert saved[0][1].storage_key == sa_email
+
+
+# Service accounts from setups before the rename (atbu-) and since (oakchet-).
+@pytest.mark.parametrize("account_id", ["atbu-test-sa-01", "oakchet-test-sa-02"])
+def test_service_accounts_from_setup_offered(monkeypatch, account_id):
+    api = FakeGcsApi(
+        service_accounts=[
+            GcsServiceAccount(email=_test_sa_email("atbu-test-sa-01"), display_name="test"),
+            GcsServiceAccount(email=_test_sa_email("oakchet-test-sa-02"), display_name="test"),
+        ],
+    )
+    # A name that is not offered would be refused as a new name and asked again.
+    _feed_input(monkeypatch, ["2", "", "", account_id, "y"])
+
+    completed, _, provider = _run(api)
+
+    assert completed
+    assert provider.service_account_id == account_id
+    assert not provider.is_new_service_account
+    assert ("create_service_account_key", _test_sa_email(account_id)) in api.calls
 
 
 def test_other_service_accounts_not_offered(monkeypatch):
@@ -372,8 +392,9 @@ def test_invalid_or_taken_bucket_name_asked_again(monkeypatch):
 
 
 def test_names_and_location_suggestion():
-    assert service_account_id_from_storage_def_name("test_backup-01") == "atbu-test-backup-01"
-    assert service_account_id_from_storage_def_name("a") == "atbu-a"
+    assert service_account_id_from_storage_def_name("test_backup-01") == "oakchet-test-backup-01"
+    assert service_account_id_from_storage_def_name("a") == "oakchet-a"
+    assert len(service_account_id_from_storage_def_name("x" * 40)) == 30
     assert len(service_account_id_from_storage_def_name("x" * 50)) == 30
     assert validate_service_account_id("atbu-test-01") is None
     assert validate_service_account_id("atbu") is not None

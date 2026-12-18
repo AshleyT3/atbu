@@ -32,6 +32,7 @@ from oakchet_backup.backup.cloud_setup_azure import (
     AzureStorageAccount,
     AzureSubscription,
     container_name_from_storage_def_name,
+    default_resource_group_name,
     suggest_location,
     validate_container_name,
     validate_storage_account_name,
@@ -191,16 +192,16 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     assert f"oakchet-backup restore {dest} C:\\MyData-restored" in output
     assert f"oakchet-backup verify {dest} backup:last files:*" in output
     account_name = provider.storage_account
-    assert re.fullmatch(r"atbu[a-z0-9]{12}", account_name)
+    assert re.fullmatch(r"oakchet[a-z0-9]{12}", account_name)
     assert _creating_calls(api) == [
-        ("create_resource_group", "rg-atbu-backups", "westus2"),
-        ("create_storage_account", "rg-atbu-backups", account_name, "westus2"),
-        ("create_container", "rg-atbu-backups", account_name, "test-backup-01"),
+        ("create_resource_group", "rg-oakchet-backups", "westus2"),
+        ("create_storage_account", "rg-oakchet-backups", account_name, "westus2"),
+        ("create_container", "rg-oakchet-backups", account_name, "test-backup-01"),
     ]
     policy_account, policy_container, policies, public_access = api.set_policies_args
     assert (policy_account, policy_container) == (account_name, "test-backup-01")
-    assert list(policies) == ["atbu-test_backup-01"]
-    permission, expiry = policies["atbu-test_backup-01"]
+    assert list(policies) == ["oakchet-test_backup-01"]
+    permission, expiry = policies["oakchet-test_backup-01"]
     assert permission == AZURE_SAS_POLICY_PERMISSIONS == "rcl"
     assert expiry.year - datetime.datetime.now(datetime.timezone.utc).year == 5
     assert public_access is None
@@ -241,11 +242,54 @@ def test_existing_resources_used_and_existing_policies_kept(monkeypatch):
     assert _creating_calls(api) == []
     _, _, policies, _ = api.set_policies_args
     assert policies["test-policy-a"] == "existing"
-    assert set(policies) == {"test-policy-a", "atbu-test_backup-01"}
-    _, expiry = policies["atbu-test_backup-01"]
+    assert set(policies) == {"test-policy-a", "oakchet-test_backup-01"}
+    _, expiry = policies["oakchet-test_backup-01"]
     assert expiry.year - datetime.datetime.now(datetime.timezone.utc).year == 2
     assert saved[0][1].storage_key == "sttest01"
     assert saved[0][1].container == "test-container-01"
+
+
+def test_resources_made_before_rename_are_the_defaults(monkeypatch):
+    # Test data only: a resource group, storage account and container policy
+    # named as setups before the rename to OakChet Backup named them.
+    api = FakeAzureApi(
+        resource_groups=[
+            AzureResourceGroup(name="rg-test-01", location="testregion1"),
+            AzureResourceGroup(name="rg-atbu-backups", location="testregion1"),
+        ],
+        storage_accounts={
+            "rg-atbu-backups": [
+                AzureStorageAccount(
+                    name="sttest01", location="testregion1", allow_shared_key_access=None
+                ),
+                AzureStorageAccount(
+                    name="atbutestaccount01", location="testregion1", allow_shared_key_access=None
+                ),
+            ]
+        },
+        containers={"atbutestaccount01": ["test-backup-01"]},
+        container_policies={
+            ("atbutestaccount01", "test-backup-01"): {"atbu-test_backup-01": "existing"}
+        },
+    )
+    # Enter accepts each default: resource group, storage account, container.
+    _feed_input(monkeypatch, ["", "", "", "y"])
+
+    completed, _, provider = _run(api)
+
+    assert completed
+    assert _creating_calls(api) == []
+    assert provider.resource_group == "rg-atbu-backups"
+    assert provider.storage_account == "atbutestaccount01"
+    _, _, policies, _ = api.set_policies_args
+    assert policies["atbu-test_backup-01"] == "existing"
+    assert set(policies) == {"atbu-test_backup-01", "oakchet-test_backup-01"}
+
+
+def test_default_resource_group_name():
+    assert default_resource_group_name([]) == "rg-oakchet-backups"
+    assert default_resource_group_name(["rg-test-01"]) == "rg-oakchet-backups"
+    assert default_resource_group_name(["rg-test-01", "rg-atbu-backups"]) == "rg-atbu-backups"
 
 
 def test_declined_sign_in_does_nothing(monkeypatch):
@@ -290,7 +334,7 @@ def _existing_container_api(policies: dict, allow_shared_key_access=None):
 
 
 def test_existing_policy_with_same_name_refused(monkeypatch):
-    api = _existing_container_api({"atbu-test_backup-01": "existing"})
+    api = _existing_container_api({"oakchet-test_backup-01": "existing"})
     _feed_input(monkeypatch, ["rg-test-01", "1", "test-container-01"])
 
     with pytest.raises(InvalidCommandLineArgument, match="already has an access policy"):
@@ -328,7 +372,7 @@ def test_invalid_or_taken_account_name_asked_again(monkeypatch):
 
     assert completed
     assert provider.storage_account == "sttestfree01"
-    assert ("create_storage_account", "rg-atbu-backups", "sttestfree01", "westus2") in api.calls
+    assert ("create_storage_account", "rg-oakchet-backups", "sttestfree01", "westus2") in api.calls
 
 
 def test_names_and_location_suggestion():

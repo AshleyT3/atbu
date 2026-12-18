@@ -86,7 +86,12 @@ AWS_CODE_VERIFIER_CHARACTERS = string.ascii_letters + string.digits + "-._~"
 # requested when fewer than this many seconds are left.
 AWS_CREDENTIALS_REFRESH_SECONDS = 300
 
+# New buckets, IAM users and policies get AWS_NAME_PREFIX_CURRENT. Those made
+# before the rename to OakChet Backup have AWS_NAME_PREFIX, and are still
+# recognized.
 AWS_NAME_PREFIX = "atbu"
+AWS_NAME_PREFIX_CURRENT = "oakchet"
+AWS_NAME_PREFIXES = (AWS_NAME_PREFIX_CURRENT, AWS_NAME_PREFIX)
 AWS_BUCKET_NAME_RANDOM_BYTES = 6
 AWS_BUCKET_SETTINGS_DESCRIPTION = (
     "versioning on (an overwritten file's old version is kept),\npublic access blocked"
@@ -172,11 +177,11 @@ def validate_user_name(name: str) -> Optional[str]:
 def user_name_from_storage_def_name(storage_def_name: str) -> str:
     name = re.sub(r"[^a-z0-9-]", "-", storage_def_name.lower())
     name = re.sub(r"-{2,}", "-", name).strip("-")
-    return f"{AWS_NAME_PREFIX}-{name}"[:64].strip("-")
+    return f"{AWS_NAME_PREFIX_CURRENT}-{name}"[:64].strip("-")
 
 
-def user_policy_name(bucket_name: str) -> str:
-    return f"{AWS_NAME_PREFIX}-{bucket_name}"
+def user_policy_name(bucket_name: str, prefix: str = AWS_NAME_PREFIX_CURRENT) -> str:
+    return f"{prefix}-{bucket_name}"
 
 
 def user_policy_document(bucket_name: str) -> str:
@@ -745,6 +750,8 @@ class AwsCloudSetupProvider(CloudSetupProvider):
         self.user_name: str = None
         self.is_new_user = False
         self.has_policy = False
+        # The name of the user's existing policy for the bucket, if it has one.
+        self.existing_policy_name: str = None
 
     @property
     def display_name(self) -> str:
@@ -758,7 +765,7 @@ class AwsCloudSetupProvider(CloudSetupProvider):
 
     def _generate_bucket_name(self) -> str:
         for _ in range(20):
-            name = f"{AWS_NAME_PREFIX}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}"
+            name = f"{AWS_NAME_PREFIX_CURRENT}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}"
             if self.api.is_bucket_name_available(name):
                 return name
         raise InvalidCommandLineArgument("Could not find an available bucket name.")
@@ -821,7 +828,7 @@ class AwsCloudSetupProvider(CloudSetupProvider):
                 all_users = self.api.list_users()
                 self._all_user_names = [u.name for u in all_users]
                 # Only atbu's own IAM users are offered, never others.
-                self._users = [u for u in all_users if u.name.startswith(AWS_NAME_PREFIX)]
+                self._users = [u for u in all_users if u.name.startswith(AWS_NAME_PREFIXES)]
             default_value = user_name_from_storage_def_name(self.storage_def_name)
             if default_value.lower() in [n.lower() for n in self._all_user_names]:
                 default_value = f"{default_value[:59]}-{secrets.token_hex(2)}"
@@ -876,9 +883,19 @@ class AwsCloudSetupProvider(CloudSetupProvider):
                     f"most AWS allows.\n"
                     f"Choose another IAM user, or a new one."
                 )
-            self.has_policy = self.api.has_user_policy(
-                self.user_name, user_policy_name(self.bucket)
-            )
+            # A policy made before the rename keeps its name.
+            for prefix in AWS_NAME_PREFIXES:
+                policy_name = user_policy_name(self.bucket, prefix)
+                if self.api.has_user_policy(self.user_name, policy_name):
+                    self.has_policy = True
+                    self.existing_policy_name = policy_name
+                    break
+
+    @property
+    def policy_name(self) -> str:
+        if self.existing_policy_name is not None:
+            return self.existing_policy_name
+        return user_policy_name(self.bucket)
 
     def describe_plan(self) -> list[str]:
         lines = []
@@ -895,14 +912,14 @@ class AwsCloudSetupProvider(CloudSetupProvider):
             lines.append(f"Use existing IAM user '{self.user_name}'.")
         if self.has_policy:
             lines.append(
-                f"Keep the IAM user's existing policy '{user_policy_name(self.bucket)}'\n"
+                f"Keep the IAM user's existing policy '{self.policy_name}'\n"
                 f"for this bucket as it is."
             )
         else:
             lines.append(
                 f"Give the IAM user access to this bucket only:\n"
                 f"{AWS_USER_ACCESS_DESCRIPTION}\n"
-                f"(inline policy '{user_policy_name(self.bucket)}')."
+                f"(inline policy '{self.policy_name}')."
             )
         lines.append("Create an access key for the IAM user: the credential backups will use.")
         return lines
@@ -917,7 +934,7 @@ class AwsCloudSetupProvider(CloudSetupProvider):
         if not self.has_policy:
             print(f"Giving the IAM user access to bucket '{self.bucket}'...")
             self.api.add_user_policy(
-                self.user_name, user_policy_name(self.bucket), user_policy_document(self.bucket)
+                self.user_name, self.policy_name, user_policy_document(self.bucket)
             )
         print(f"Creating the access key...")
         access_key_id, secret_access_key = self.api.create_access_key(self.user_name)

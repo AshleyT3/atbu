@@ -72,7 +72,7 @@ exit 0
 
 
 _AZURE_ACCOUNT_KEY = "test-data-account-key"
-_AZURE_SAS = "si=atbu-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature"
+_AZURE_SAS = "si=oakchet-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature"
 
 # A fake 'az' command, like the fake 'aws' command above.
 _FAKE_AZ = r"""#!/bin/bash
@@ -91,17 +91,17 @@ case "$*" in
     "storage container generate-sas"*)
         # The account key must come from the environment.
         if [ "$AZURE_STORAGE_KEY" != "test-data-account-key" ]; then exit 3; fi
-        echo "si=atbu-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature" ;;
+        echo "si=oakchet-atbu-test-script&sv=2024-11-04&sr=c&sig=test-data-signature" ;;
 esac
 exit 0
 """
 
 
 # The email the script builds for its service account, from Google's format.
-_GCS_MEMBER_EMAIL = f"atbu-atbu-test-script@test-project-01.{GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN}"
+_GCS_MEMBER_EMAIL = f"oakchet-atbu-test-script@test-project-01.{GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN}"
 # The email in the fake key file (test data, reserved domain): the credential
 # must take it from the key file.
-_GCS_EMAIL = "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.example"
+_GCS_EMAIL = "oakchet-atbu-test-script@test-project-01.iam.gserviceaccount.example"
 _GCS_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"
 
 # A fake 'gcloud' command, like the fake 'aws' command above. gcloud has no
@@ -125,7 +125,7 @@ case "$*" in
     "storage buckets describe"*) exit "$FAKE_BUCKET_EXISTS_EXIT" ;;
     "iam service-accounts keys create"*)
         # Like Google: a key file, its private key with newlines.
-        printf '%s' '{"type": "service_account", "project_id": "test-project-01", "client_email": "atbu-atbu-test-script@test-project-01.iam.gserviceaccount.example", "private_key": "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"}' > "$5" ;;
+        printf '%s' '{"type": "service_account", "project_id": "test-project-01", "client_email": "oakchet-atbu-test-script@test-project-01.iam.gserviceaccount.example", "private_key": "-----BEGIN PRIVATE KEY-----\ntest-data\n-----END PRIVATE KEY-----\n"}' > "$5" ;;
 esac
 exit 0
 """
@@ -233,7 +233,7 @@ def _assert_credential_file_uses_new_version_name(path) -> None:
 
 def test_script_file_name_and_never_overwritten(tmp_path):
     path = _write_aws_script(tmp_path)
-    assert os.path.basename(path) == f"20261213-0930-atbu-{_STORAGE_DEF_NAME}-aws-setup.sh"
+    assert os.path.basename(path) == f"20261213-0930-oakchet-backup-{_STORAGE_DEF_NAME}-aws-setup.sh"
     with open(path, "rb") as file:
         assert b"\r\n" not in file.read()
     with pytest.raises(FileExistsError):
@@ -242,9 +242,9 @@ def test_script_file_name_and_never_overwritten(tmp_path):
 
 def test_script_settings_filled_in(tmp_path):
     path = _write_aws_script(tmp_path)
-    assert _script_setting(path, "BUCKET").startswith("atbu-")
+    assert _script_setting(path, "BUCKET").startswith("oakchet-")
     assert _script_setting(path, "REGION") == "us-west-2"
-    assert _script_setting(path, "USER_NAME") == f"atbu-{_STORAGE_DEF_NAME}"
+    assert _script_setting(path, "USER_NAME") == f"oakchet-{_STORAGE_DEF_NAME}"
     assert _script_setting(path, "CREDENTIAL_FILE") == credential_file_name(_STORAGE_DEF_NAME)
     # The credential file is readable only by the user. (Not checked by
     # running: Windows bash does not apply umask to file permissions.)
@@ -393,7 +393,7 @@ def test_script_command(monkeypatch, tmp_path, capsys):
     args.func(args)
 
     written = list(tmp_path.iterdir())
-    assert len(written) == 1 and written[0].name.endswith(f"-atbu-{_STORAGE_DEF_NAME}-aws-setup.sh")
+    assert len(written) == 1 and written[0].name.endswith(f"-oakchet-backup-{_STORAGE_DEF_NAME}-aws-setup.sh")
     output = capsys.readouterr().out
     assert f"Wrote the AWS setup script: {written[0]}" in output
     assert 'Or, go to https://console.aws.amazon.com and search for "CloudShell".' in output
@@ -489,7 +489,7 @@ def test_azure_script_creates_everything(tmp_path):
         account,
         _AZURE_SAS,
     )
-    assert "delete access policy atbu-atbu-test-script" in completed.stdout
+    assert "delete access policy oakchet-atbu-test-script" in completed.stdout
 
 
 @needs_bash
@@ -509,7 +509,7 @@ def test_azure_script_uses_existing_resources_as_they_are(tmp_path):
     assert "provider register" in commands
     for command in ("group create", "storage account create", "storage container create"):
         assert command not in commands
-    assert "Using existing resource group rg-atbu-backups (westus3)." in completed.stdout
+    assert "Using existing resource group rg-oakchet-backups (westus3)." in completed.stdout
     assert (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
 
 
@@ -520,7 +520,7 @@ def test_azure_script_uses_existing_resources_as_they_are(tmp_path):
         ({"account_exists": True, "shared_key": "false"}, "does not allow account keys"),
         ({"account_exists": True, "shared_key": "False"}, "does not allow account keys"),
         (
-            {"container_exists": "true", "policies": ("test-policy-1", "atbu-atbu-test-script")},
+            {"container_exists": "true", "policies": ("test-policy-1", "oakchet-atbu-test-script")},
             "which is not changed",
         ),
         (
@@ -722,8 +722,8 @@ def test_gcs_script_stops_before_creating_anything(tmp_path, kwargs, message):
 def test_gcs_script_stops_if_key_file_left_from_earlier_run(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
-    # The service account is atbu-<storage def name>.
-    (work / "atbu-atbu-atbu-test-script-key-in-progress.json").write_text("test data")
+    # The service account is oakchet-<storage def name>.
+    (work / "oakchet-backup-oakchet-atbu-test-script-key-in-progress.json").write_text("test data")
     script_path = write_setup_script(
         provider=CLOUD_PROVIDER_GCS,
         storage_def_name=_STORAGE_DEF_NAME,

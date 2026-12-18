@@ -62,8 +62,19 @@ AZURE_SAS_POLICY_DEFAULT_YEARS = 5
 AZURE_MAX_CONTAINER_POLICIES = 5
 AZURE_MAX_POLICY_ID_LENGTH = 64
 
+# New resource groups, storage accounts and access policies get the *_CURRENT
+# names. Those made before the rename to OakChet Backup have the older names:
+# an existing rg-atbu-backups stays the default resource group, and existing
+# atbu storage accounts are still offered first.
 AZURE_DEFAULT_RESOURCE_GROUP_NAME = "rg-atbu-backups"
+AZURE_DEFAULT_RESOURCE_GROUP_NAME_CURRENT = "rg-oakchet-backups"
 AZURE_STORAGE_ACCOUNT_NAME_PREFIX = "atbu"
+AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT = "oakchet"
+AZURE_STORAGE_ACCOUNT_NAME_PREFIXES = (
+    AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT,
+    AZURE_STORAGE_ACCOUNT_NAME_PREFIX,
+)
+AZURE_POLICY_ID_PREFIX_CURRENT = "oakchet"
 AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH = 12
 AZURE_STORAGE_ACCOUNT_SETTINGS_DESCRIPTION = (
     "Standard LRS, Hot, HTTPS only, TLS 1.2 minimum, no public access"
@@ -138,8 +149,16 @@ def container_name_from_storage_def_name(storage_def_name: str) -> str:
     return name[:63].strip("-")
 
 
+def default_resource_group_name(existing_names: list[str]) -> str:
+    """rg-atbu-backups if it exists (made before the rename), otherwise the
+    current default name."""
+    if AZURE_DEFAULT_RESOURCE_GROUP_NAME in existing_names:
+        return AZURE_DEFAULT_RESOURCE_GROUP_NAME
+    return AZURE_DEFAULT_RESOURCE_GROUP_NAME_CURRENT
+
+
 def policy_id_from_storage_def_name(storage_def_name: str) -> str:
-    return f"atbu-{storage_def_name}"[:AZURE_MAX_POLICY_ID_LENGTH]
+    return f"{AZURE_POLICY_ID_PREFIX_CURRENT}-{storage_def_name}"[:AZURE_MAX_POLICY_ID_LENGTH]
 
 
 def suggest_location(location_names: list[str], utc_offset_seconds: int) -> Optional[str]:
@@ -503,7 +522,7 @@ class AzureCloudSetupProvider(CloudSetupProvider):
     def _generate_storage_account_name(self) -> str:
         alphabet = string.ascii_lowercase + string.digits
         for _ in range(20):
-            name = AZURE_STORAGE_ACCOUNT_NAME_PREFIX + "".join(
+            name = AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT + "".join(
                 secrets.choice(alphabet) for _ in range(AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH)
             )
             available, _ = self.api.check_storage_account_name(name)
@@ -552,7 +571,9 @@ class AzureCloudSetupProvider(CloudSetupProvider):
                     SetupChoiceItem(value=rg.name, description=f"{rg.name} ({rg.location})")
                     for rg in self._resource_groups
                 ],
-                default_value=AZURE_DEFAULT_RESOURCE_GROUP_NAME,
+                default_value=default_resource_group_name(
+                    [rg.name for rg in self._resource_groups]
+                ),
                 allow_new=True,
                 validate_new=validate_resource_group_name,
             )
@@ -579,7 +600,7 @@ class AzureCloudSetupProvider(CloudSetupProvider):
                 )
             existing_names = [a.name for a in self._storage_accounts]
             default_value = next(
-                (n for n in existing_names if n.startswith(AZURE_STORAGE_ACCOUNT_NAME_PREFIX)),
+                (n for n in existing_names if n.startswith(AZURE_STORAGE_ACCOUNT_NAME_PREFIXES)),
                 None,
             )
             if default_value is None:

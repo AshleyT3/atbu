@@ -20,7 +20,14 @@ it is written.
 
 import pytest
 
-from oakchet_backup.backup import backup_constants, cloud_setup_existing, constants
+from oakchet_backup.backup import (
+    backup_constants,
+    cloud_setup_aws,
+    cloud_setup_azure,
+    cloud_setup_existing,
+    cloud_setup_gcs,
+    constants,
+)
 
 
 @pytest.mark.parametrize(
@@ -54,6 +61,11 @@ from oakchet_backup.backup import backup_constants, cloud_setup_existing, consta
         # Credential files made by 'cloud script', and a user's environment.
         (cloud_setup_existing, "ATBU_CREDENTIAL_VERSION_NAME", "atbu_credential_version"),
         (constants, "ENV_GCS_OAUTH_CLIENT_FILE", "ATBU_GCS_OAUTH_CLIENT_FILE"),
+        # Cloud resources made by 'cloud setup' are found by these names.
+        (cloud_setup_aws, "AWS_NAME_PREFIX", "atbu"),
+        (cloud_setup_gcs, "GCS_NAME_PREFIX", "atbu"),
+        (cloud_setup_azure, "AZURE_DEFAULT_RESOURCE_GROUP_NAME", "rg-atbu-backups"),
+        (cloud_setup_azure, "AZURE_STORAGE_ACCOUNT_NAME_PREFIX", "atbu"),
         # Names written since the rename to OakChet Backup.
         (constants, "CONFIG_NAME_CURRENT", "OakChet Backup Configuration"),
         (
@@ -80,6 +92,11 @@ from oakchet_backup.backup import backup_constants, cloud_setup_existing, consta
         (constants, "USER_DEFAULT_CONFIG_FILE_NAME_CURRENT", "config.json"),
         (constants, "STGDEF_CONFIG_FILE_NAME_PREFIX_CURRENT", "stgdef--"),
         (constants, "BACKUP_INFO_SUBDIR_CURRENT", "history"),
+        (cloud_setup_aws, "AWS_NAME_PREFIX_CURRENT", "oakchet"),
+        (cloud_setup_gcs, "GCS_NAME_PREFIX_CURRENT", "oakchet"),
+        (cloud_setup_azure, "AZURE_DEFAULT_RESOURCE_GROUP_NAME_CURRENT", "rg-oakchet-backups"),
+        (cloud_setup_azure, "AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT", "oakchet"),
+        (cloud_setup_azure, "AZURE_POLICY_ID_PREFIX_CURRENT", "oakchet"),
     ],
 )
 def test_existing_data_name_is_unchanged(module, name, value):

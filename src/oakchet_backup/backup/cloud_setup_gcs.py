@@ -96,7 +96,12 @@ GCS_SERVICE_ACCOUNT_ROLES_DESCRIPTION = (
 # Google allows at most 10 keys per service account.
 GCS_MAX_SERVICE_ACCOUNT_KEYS = 10
 
+# New buckets and service accounts get GCS_NAME_PREFIX_CURRENT. Those made
+# before the rename to OakChet Backup have GCS_NAME_PREFIX, and are still
+# recognized.
 GCS_NAME_PREFIX = "atbu"
+GCS_NAME_PREFIX_CURRENT = "oakchet"
+GCS_NAME_PREFIXES = (GCS_NAME_PREFIX_CURRENT, GCS_NAME_PREFIX)
 GCS_BUCKET_NAME_RANDOM_BYTES = 6
 GCS_BUCKET_SETTINGS_DESCRIPTION = (
     "Standard class, uniform bucket-level access, public access prevented"
@@ -178,7 +183,7 @@ def validate_service_account_id(account_id: str) -> Optional[str]:
 def service_account_id_from_storage_def_name(storage_def_name: str) -> str:
     name = re.sub(r"[^a-z0-9-]", "-", storage_def_name.lower())
     name = re.sub(r"-{2,}", "-", name).strip("-")
-    return f"{GCS_NAME_PREFIX}-{name}"[:30].strip("-").ljust(6, "0")
+    return f"{GCS_NAME_PREFIX_CURRENT}-{name}"[:30].strip("-").ljust(6, "0")
 
 
 def suggest_location(utc_offset_seconds: int) -> str:
@@ -574,7 +579,7 @@ class GcsCloudSetupProvider(CloudSetupProvider):
 
     def _generate_bucket_name(self) -> str:
         for _ in range(20):
-            name = f"{GCS_NAME_PREFIX}-{secrets.token_hex(GCS_BUCKET_NAME_RANDOM_BYTES)}"
+            name = f"{GCS_NAME_PREFIX_CURRENT}-{secrets.token_hex(GCS_BUCKET_NAME_RANDOM_BYTES)}"
             if self.api.is_bucket_name_available(name):
                 return name
         raise InvalidCommandLineArgument("Could not find an available bucket name.")
@@ -656,7 +661,7 @@ class GcsCloudSetupProvider(CloudSetupProvider):
                 self._service_accounts = [
                     a
                     for a in all_service_accounts
-                    if a.account_id.startswith(GCS_NAME_PREFIX)
+                    if a.account_id.startswith(GCS_NAME_PREFIXES)
                 ]
             default_value = service_account_id_from_storage_def_name(self.storage_def_name)
             if default_value in self._all_service_account_ids:

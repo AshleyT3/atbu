@@ -67,7 +67,7 @@ CREDENTIAL_FILE_MAX_BYTES = 64 * 1024
 # Listing objects whose names start with this (followed by random text, so no
 # object matches) checks the credential can list the bucket without listing
 # the backup files themselves.
-CREDENTIAL_CHECK_PREFIX = "atbu-credential-check-"
+CREDENTIAL_CHECK_PREFIX = "oakchet-credential-check-"
 
 
 @dataclass

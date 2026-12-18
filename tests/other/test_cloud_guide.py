@@ -43,11 +43,11 @@ def _policy_in(lines: list[str]) -> dict:
     return json.loads("\n".join(lines[start : end + 1]))
 
 
-def test_aws_policy_is_the_one_atbu_creates():
+def test_aws_policy_is_the_one_setup_creates():
     lines = guide_lines(CLOUD_PROVIDER_AWS, _BUCKET)
 
     assert _policy_in(lines) == json.loads(user_policy_document(_BUCKET))
-    assert f"Name it atbu-{_BUCKET}." in "\n".join(lines)
+    assert f"Name it oakchet-{_BUCKET}." in "\n".join(lines)
     assert BUCKET_PLACEHOLDER not in "\n".join(lines)
 
 

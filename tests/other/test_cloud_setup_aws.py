@@ -203,19 +203,19 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     assert "*** SETUP SUCCESS ***" in output
     assert "versioning on" in output
     # The IAM user is on a line of its own, in the revoke hint.
-    assert "\n    atbu-test-backup-01\n" in output
+    assert "\n    oakchet-test-backup-01\n" in output
     bucket_name = provider.bucket
-    assert bucket_name.startswith("atbu-") and len(bucket_name) == len("atbu-") + 12
+    assert bucket_name.startswith("oakchet-") and len(bucket_name) == len("oakchet-") + 12
     assert _creating_calls(api) == [
         ("create_bucket", bucket_name, "us-west-2"),
-        ("create_user", "atbu-test-backup-01", bucket_name),
+        ("create_user", "oakchet-test-backup-01", bucket_name),
         (
             "add_user_policy",
-            "atbu-test-backup-01",
-            f"atbu-{bucket_name}",
+            "oakchet-test-backup-01",
+            f"oakchet-{bucket_name}",
             user_policy_document(bucket_name),
         ),
-        ("create_access_key", "atbu-test-backup-01"),
+        ("create_access_key", "oakchet-test-backup-01"),
     ]
     # The credential is checked, then atbu signs out, before the storage
     # definition is saved.
@@ -257,7 +257,7 @@ def test_existing_bucket_and_user_used(monkeypatch):
         (
             "add_user_policy",
             "atbu-test-user-01",
-            "atbu-atbu-test-bucket-01",
+            "oakchet-atbu-test-bucket-01",
             user_policy_document("atbu-test-bucket-01"),
         ),
         ("create_access_key", "atbu-test-user-01"),
@@ -267,26 +267,37 @@ def test_existing_bucket_and_user_used(monkeypatch):
     }
 
 
-def test_existing_policy_kept(monkeypatch, capsys):
+# The policy's name from setups before the rename to OakChet Backup, and now.
+@pytest.mark.parametrize(
+    "policy_name", ["atbu-atbu-test-bucket-01", "oakchet-atbu-test-bucket-01"]
+)
+def test_existing_policy_kept(monkeypatch, capsys, policy_name):
     api = FakeAwsApi(
         buckets=[AwsBucket(name="atbu-test-bucket-01", region="us-west-2")],
         versioning={"atbu-test-bucket-01": "Enabled"},
         users=[AwsUser(name="atbu-test-user-01")],
-        user_policies=[("atbu-test-user-01", "atbu-atbu-test-bucket-01")],
+        user_policies=[("atbu-test-user-01", policy_name)],
     )
     _feed_input(monkeypatch, ["1", "1", "y"])
 
     completed, _, _ = _run(api)
 
     assert completed
-    assert "Keep the IAM user's existing policy 'atbu-atbu-test-bucket-01'" in (
+    assert f"Keep the IAM user's existing policy '{policy_name}'" in (
         capsys.readouterr().out
     )
     assert _creating_calls(api) == [("create_access_key", "atbu-test-user-01")]
 
 
 def test_other_users_not_offered(monkeypatch, capsys):
-    api = FakeAwsApi(users=[AwsUser(name="atbu-test-user-01"), AwsUser(name="test-other-user")])
+    # Users from setups before the rename (atbu-) and since (oakchet-) are offered.
+    api = FakeAwsApi(
+        users=[
+            AwsUser(name="atbu-test-user-01"),
+            AwsUser(name="oakchet-test-user-02"),
+            AwsUser(name="test-other-user"),
+        ]
+    )
     # The other user's name is refused as a new name; then the default.
     _feed_input(monkeypatch, ["", "", "test-other-user", "", "y"])
 
@@ -295,9 +306,10 @@ def test_other_users_not_offered(monkeypatch, capsys):
     assert completed
     output = capsys.readouterr().out
     assert "  1) atbu-test-user-01" in output
+    assert "  2) oakchet-test-user-02" in output
     assert ") test-other-user" not in output
     assert "test-other-user already exists and is not one of atbu's" in output
-    assert provider.user_name == "atbu-test-backup-01"
+    assert provider.user_name == "oakchet-test-backup-01"
 
 
 @pytest.mark.parametrize("versioning", [None, "Suspended"])
@@ -362,7 +374,7 @@ def test_invalid_or_taken_bucket_name_asked_again(monkeypatch):
 
 
 def test_names_and_region_suggestion():
-    assert user_name_from_storage_def_name("test_backup-01") == "atbu-test-backup-01"
+    assert user_name_from_storage_def_name("test_backup-01") == "oakchet-test-backup-01"
     assert len(user_name_from_storage_def_name("x" * 80)) == 64
     assert validate_user_name("atbu-test-01") is None
     assert validate_user_name("atbu test") is not None

@@ -44,7 +44,7 @@ from .cloud_setup import (
 )
 from .cloud_setup_aws import (
     AWS_BUCKET_NAME_RANDOM_BYTES,
-    AWS_NAME_PREFIX,
+    AWS_NAME_PREFIX_CURRENT,
     suggest_region,
     user_name_from_storage_def_name,
     user_policy_document,
@@ -52,11 +52,12 @@ from .cloud_setup_aws import (
 )
 from .cloud_setup_azure import (
     AZURE_DEFAULT_RESOURCE_GROUP_NAME,
+    AZURE_DEFAULT_RESOURCE_GROUP_NAME_CURRENT,
     AZURE_LOCATION_BY_UTC_OFFSET,
     AZURE_MAX_CONTAINER_POLICIES,
     AZURE_SAS_POLICY_DEFAULT_YEARS,
     AZURE_SAS_POLICY_PERMISSIONS,
-    AZURE_STORAGE_ACCOUNT_NAME_PREFIX,
+    AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT,
     AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH,
     container_name_from_storage_def_name,
     policy_id_from_storage_def_name,
@@ -67,7 +68,7 @@ from .cloud_setup_existing import (
 )
 from .cloud_setup_gcs import (
     GCS_BUCKET_NAME_RANDOM_BYTES,
-    GCS_NAME_PREFIX,
+    GCS_NAME_PREFIX_CURRENT,
     GCS_SERVICE_ACCOUNT_ROLES,
     service_account_id_from_storage_def_name,
     suggest_location as suggest_gcs_location,
@@ -88,15 +89,15 @@ AZURE_SCRIPT_DEFAULT_LOCATION = "eastus"
 
 # Stands for the bucket name in the policy document; the script puts its
 # BUCKET setting there, so the policy follows an edited bucket name.
-_BUCKET_PLACEHOLDER = "atbu-bucket-placeholder"
+_BUCKET_PLACEHOLDER = "oakchet-bucket-placeholder"
 
 
 def credential_file_name(storage_def_name: str) -> str:
-    return f"atbu-{storage_def_name}-credential.json"
+    return f"oakchet-backup-{storage_def_name}-credential.json"
 
 
 def script_file_name(provider: str, storage_def_name: str, now: datetime) -> str:
-    return f"{now:%Y%m%d-%H%M}-atbu-{storage_def_name}-{provider}-setup.sh"
+    return f"{now:%Y%m%d-%H%M}-oakchet-backup-{storage_def_name}-{provider}-setup.sh"
 
 
 def _closing_lines(storage_def_name: str, download_how: str) -> str:
@@ -183,7 +184,7 @@ fi
 
 echo "Creating IAM user $USER_NAME..."
 aws iam create-user --user-name "$USER_NAME" \\
-    --tags "Key=atbu,Value=atbu setup script for bucket $BUCKET" >/dev/null
+    --tags "Key=created-by,Value={PRODUCT_NAME} setup script for bucket $BUCKET" >/dev/null
 POLICY=$(cat <<END_OF_POLICY
 {policy}
 END_OF_POLICY
@@ -243,7 +244,8 @@ def azure_setup_script(
 # It never deletes or changes anything that already exists. (If the
 # subscription has never used Azure Storage, it registers it for that.)
 
-# Settings: change them here before running, if you like.
+# Settings: change them here before running, if you like. (Setups before the
+# rename to OakChet Backup used the resource group {AZURE_DEFAULT_RESOURCE_GROUP_NAME}.)
 RESOURCE_GROUP="{resource_group}"
 LOCATION="{location}"
 STORAGE_ACCOUNT="{storage_account}"
@@ -379,7 +381,7 @@ umask 077
 
 {_check_credential_file_lines()}# Google writes the key to this file first; it is removed once the
 # credential file is written.
-KEY_FILE="atbu-$SERVICE_ACCOUNT-key-in-progress.json"
+KEY_FILE="oakchet-backup-$SERVICE_ACCOUNT-key-in-progress.json"
 if [ -e "$KEY_FILE" ]; then
     echo "$KEY_FILE exists (from an earlier run that stopped). It holds a key: delete it" >&2
     echo "and that key (IAM & Admin > Service Accounts > Keys), then run this again." >&2
@@ -453,7 +455,7 @@ echo "(IAM & Admin > Service Accounts > Keys)."
 
 def _generate_azure_storage_account_name() -> str:
     alphabet = string.ascii_lowercase + string.digits
-    return AZURE_STORAGE_ACCOUNT_NAME_PREFIX + "".join(
+    return AZURE_STORAGE_ACCOUNT_NAME_PREFIX_CURRENT + "".join(
         secrets.choice(alphabet) for _ in range(AZURE_STORAGE_ACCOUNT_NAME_RANDOM_LENGTH)
     )
 
@@ -479,7 +481,7 @@ def write_setup_script(
     if provider == CLOUD_PROVIDER_AWS:
         script = aws_setup_script(
             storage_def_name=storage_def_name,
-            bucket=f"{AWS_NAME_PREFIX}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}",
+            bucket=f"{AWS_NAME_PREFIX_CURRENT}-{secrets.token_hex(AWS_BUCKET_NAME_RANDOM_BYTES)}",
             region=suggest_region(utc_offset_seconds),
             user_name=user_name_from_storage_def_name(storage_def_name),
             written_on=now,
@@ -487,7 +489,7 @@ def write_setup_script(
     elif provider == CLOUD_PROVIDER_GCS:
         script = gcs_setup_script(
             storage_def_name=storage_def_name,
-            bucket=f"{GCS_NAME_PREFIX}-{secrets.token_hex(GCS_BUCKET_NAME_RANDOM_BYTES)}",
+            bucket=f"{GCS_NAME_PREFIX_CURRENT}-{secrets.token_hex(GCS_BUCKET_NAME_RANDOM_BYTES)}",
             location=suggest_gcs_location(utc_offset_seconds),
             service_account=service_account_id_from_storage_def_name(storage_def_name),
             written_on=now,
@@ -495,7 +497,7 @@ def write_setup_script(
     else:
         script = azure_setup_script(
             storage_def_name=storage_def_name,
-            resource_group=AZURE_DEFAULT_RESOURCE_GROUP_NAME,
+            resource_group=AZURE_DEFAULT_RESOURCE_GROUP_NAME_CURRENT,
             location=suggest_azure_location(utc_offset_seconds),
             storage_account=_generate_azure_storage_account_name(),
             container=container_name_from_storage_def_name(storage_def_name),
