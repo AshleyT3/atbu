@@ -43,6 +43,7 @@ from .credentials import (
     CredentialAesKey,
     CredentialByteArray,
     DescribedCredential,
+    get_keyring_username,
     prompt_for_password,
     prompt_for_password_with_yubikey_opt,
 )
@@ -368,9 +369,13 @@ def check_new_storage_def_name(storage_def_name: str) -> str:
     # definition. Existing entries are never overwritten.
     keyring_credential_names = get_keyring_credential_names(storage_def_name)
     if keyring_credential_names:
+        usernames = [
+            get_keyring_username(storage_def_name, credential_name)
+            for credential_name in keyring_credential_names
+        ]
         raise StorageDefinitionAlreadyExists(
             f"The OS keyring already has credentials for '{storage_def_name}' "
-            f"(username {', '.join(keyring_credential_names)}), possibly for "
+            f"(username {', '.join(usernames)}), possibly for "
             f"another destination with the same name. Choose a different name."
         )
     return storage_def_name

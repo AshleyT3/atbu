@@ -47,7 +47,7 @@ from libcloud.storage.drivers.azure_blobs import (
 )
 
 from oakchet_backup.backup.constants import ATBU_BACKUP_DRYRUN_SUCCESS_EXIT_CODE
-from oakchet_backup.backup.credentials import CredentialAesKey
+from oakchet_backup.backup.credentials import CredentialAesKey, get_keyring_usernames
 
 # Even for local-only tests, include chunk sizes for
 # max-related potential edge cases.
@@ -2054,10 +2054,10 @@ def delete_test_keyring_entries(storage_def_name: str):
     reuse a storage definition name call this before and after each test, since
     setup refuses a name whose keyring entry already exists.
     """
-    for username in [
-        CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
-        CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
-    ]:
+    for username in (
+        get_keyring_usernames(CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)
+        + get_keyring_usernames(CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD)
+    ):
         try:
             keyring.delete_password(
                 service_name=storage_def_name.lower(), username=username

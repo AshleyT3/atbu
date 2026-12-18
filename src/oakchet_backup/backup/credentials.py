@@ -710,6 +710,36 @@ class CredentialStoreProvider(ABC):
         pass
 
 
+def get_keyring_usernames(credential_name: str) -> list[str]:
+    """The OS keyring usernames credential_name can be stored under: the
+    current one first, then the one used before the rename.
+    """
+    current_username = KEYRING_USERNAMES_CURRENT.get(credential_name)
+    if current_username is None:
+        return [credential_name]
+    return [current_username, credential_name]
+
+
+def find_keyring_username(config_name: str, credential_name: str) -> Union[str, None]:
+    """The OS keyring username that has credential_name for config_name, or
+    None if there is no such entry.
+    """
+    for username in get_keyring_usernames(credential_name):
+        if keyring.get_password(service_name=config_name, username=username) is not None:
+            return username
+    return None
+
+
+def get_keyring_username(config_name: str, credential_name: str) -> str:
+    """The OS keyring username credential_name is stored under for config_name:
+    the existing entry's, or the current one for a new entry.
+    """
+    username = find_keyring_username(config_name, credential_name)
+    if username is None:
+        username = get_keyring_usernames(credential_name)[0]
+    return username
+
+
 class CredentialStoreKeyringProvider(CredentialStoreProvider):
     def set_cred_bytes(
         self,
@@ -717,31 +747,47 @@ class CredentialStoreKeyringProvider(CredentialStoreProvider):
         credential_name: str,
         cred_ascii_bytes: CredentialByteArray,
     ) -> None:
+        # An existing entry is updated where it is. A new one gets the current
+        # username.
         keyring.set_password(
             service_name=config_name,
-            username=credential_name,
+            username=get_keyring_username(config_name, credential_name),
             password=str(cred_ascii_bytes, "utf-8"),
         )
 
     def get_cred_bytes(
         self, config_name: str, credential_name: str
     ) -> CredentialByteArray:
-        password_str = keyring.get_password(
-            service_name=config_name,
-            username=credential_name,
+        for username in get_keyring_usernames(credential_name):
+            password_str = keyring.get_password(
+                service_name=config_name,
+                username=username,
+            )
+            if password_str is not None:
+                return CredentialByteArray(password_str.encode("utf-8"))
+        raise CredentialNotFoundError(
+            f"The credential was not found: "
+            f"config_name={config_name} credential_name={credential_name}"
         )
-        if password_str is None:
-            raise CredentialNotFoundError(
+
+    def delete_cred_bytes(self, config_name: str, credential_name: str) -> None:
+        # Delete the entry under each username. As before, it is an error if
+        # there is none.
+        deleted = False
+        for username in get_keyring_usernames(credential_name):
+            try:
+                keyring.delete_password(
+                    service_name=config_name,
+                    username=username,
+                )
+                deleted = True
+            except keyring.errors.PasswordDeleteError:
+                pass
+        if not deleted:
+            raise keyring.errors.PasswordDeleteError(
                 f"The credential was not found: "
                 f"config_name={config_name} credential_name={credential_name}"
             )
-        return CredentialByteArray(password_str.encode("utf-8"))
-
-    def delete_cred_bytes(self, config_name: str, credential_name: str) -> None:
-        keyring.delete_password(
-            service_name=config_name,
-            username=credential_name,
-        )
 
 
 class ProviderCannotHandleException(AtbuException):

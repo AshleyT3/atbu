@@ -35,6 +35,7 @@ from .storage_def_credentials import StorageDefCredentialSet
 from .credentials import (
     CredentialByteArray,
     CredentialStore,
+    get_keyring_username,
     prompt_for_password_with_yubikey_opt,
 )
 from .creds_cmdline import (
@@ -397,7 +398,8 @@ def create_local_filesystem_storage_def(
     if is_keyring:
         key_location = (
             f"OS keyring: service '{storage_def_name}', "
-            f"username '{CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION}'"
+            f"username "
+            f"'{get_keyring_username(storage_def_name, CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION)}'"
         )
     else:
         key_location = str(storage_atbu_cfg.path.parent)

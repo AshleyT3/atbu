@@ -184,6 +184,16 @@ CONFIG_STORAGE_PERSISTED_BACKUP_INFO_DEFAULT_VALUE = True
 CONFIG_KEY_VALUE_KEYRING_INDIRECTION = "keyring"
 CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION = f"{ATBU_ACRONUM_U}-backup-enc-key"
 CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD = f"{ATBU_ACRONUM_U}-storage-password"
+# The code names each credential by one of the two names above. In the OS
+# keyring, a new entry gets the current username below. An entry made before
+# the rename keeps its username: it is still read, updated where it is, and
+# deleted with its storage definition.
+CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION_CURRENT = "OakChet-Backup-enc-key"
+CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD_CURRENT = "OakChet-Backup-storage-password"
+KEYRING_USERNAMES_CURRENT = {
+    CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION: CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION_CURRENT,
+    CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD: CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD_CURRENT,
+}
 # The Windows keyring (Credential Manager) holds at most 1280 characters per
 # secret (tested with python keyring). A credential longer than the following
 # when stored (e.g., a GCS service account private key) is "wrapped": it is

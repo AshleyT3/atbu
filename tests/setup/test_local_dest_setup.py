@@ -330,7 +330,7 @@ def test_new_dest_export_suggested_last(
     )
     dest_dir = tmp_path / "test-dest"
     key_location = (
-        "OS keyring: service 'test-dest', username 'ATBU-backup-enc-key'"
+        "OS keyring: service 'test-dest', username 'OakChet-Backup-enc-key'"
         if is_keyring
         else str(dest_dir / ".atbu")
     )

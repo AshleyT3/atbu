@@ -66,6 +66,16 @@ from oakchet_backup.backup import backup_constants, cloud_setup_existing, consta
             "ENV_GCS_OAUTH_CLIENT_FILE_CURRENT",
             "OAKCHET_BACKUP_GCS_OAUTH_CLIENT_FILE",
         ),
+        (
+            constants,
+            "CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION_CURRENT",
+            "OakChet-Backup-enc-key",
+        ),
+        (
+            constants,
+            "CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD_CURRENT",
+            "OakChet-Backup-storage-password",
+        ),
     ],
 )
 def test_existing_data_name_is_unchanged(module, name, value):

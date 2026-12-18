@@ -42,7 +42,11 @@ from atbu.common.process_file_lock import ProcessFileLock
 
 from .constants import *
 from .exception import *
-from .credentials import CredentialByteArray
+from .credentials import (
+    CredentialByteArray,
+    get_keyring_username,
+    get_keyring_usernames,
+)
 from .storage_def_credentials import (
     StorageDefCredentialSet,
     get_keyring_credential_names,
@@ -1075,21 +1079,19 @@ configuration, you can choose to have one created for you.
         return True
 
     def delete_storage_def_secrets(self, storage_def_name: str):
-        try:
-            keyring.delete_password(
-                service_name=storage_def_name,
-                username=CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
-            )
-        except keyring.errors.PasswordDeleteError:
-            pass
-
-        try:
-            keyring.delete_password(
-                service_name=storage_def_name,
-                username=CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
-            )
-        except keyring.errors.PasswordDeleteError:
-            pass
+        for credential_name in [
+            CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
+            CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
+        ]:
+            # Under the current username, and the one used before the rename.
+            for username in get_keyring_usernames(credential_name):
+                try:
+                    keyring.delete_password(
+                        service_name=storage_def_name,
+                        username=username,
+                    )
+                except keyring.errors.PasswordDeleteError:
+                    pass
 
     def delete_storage_def(self, storage_def_name: str):
         if not self.is_storage_def_exists(storage_def_name=storage_def_name):
@@ -1302,9 +1304,10 @@ configuration, you can choose to have one created for you.
             )
         if is_keyring:
             for credential_name in get_keyring_credential_names(storage_def_new_name):
+                username = get_keyring_username(storage_def_new_name, credential_name)
                 to_be_overwritten.append(
                     f"OS keyring: service '{storage_def_new_name}', "
-                    f"username '{credential_name}'"
+                    f"username '{username}'"
                 )
         if len(to_be_overwritten) > 0 and not is_force:
             if not prompt_if_exists:
