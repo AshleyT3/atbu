@@ -253,6 +253,9 @@ CLOUD_PROVIDERS = [CLOUD_PROVIDER_AZURE, CLOUD_PROVIDER_GCS, CLOUD_PROVIDER_AWS]
 # Path to atbu's Google OAuth client file (Desktop app), used by
 # 'cloud setup --provider gcs' when --oauth-client-file is not given.
 ENV_GCS_OAUTH_CLIENT_FILE = "ATBU_GCS_OAUTH_CLIENT_FILE"
+# The variable read first. ENV_GCS_OAUTH_CLIENT_FILE, from before the rename,
+# still works.
+ENV_GCS_OAUTH_CLIENT_FILE_CURRENT = "OAKCHET_BACKUP_GCS_OAUTH_CLIENT_FILE"
 
 MAX_STORAGE_DEF_NAME = 80
 

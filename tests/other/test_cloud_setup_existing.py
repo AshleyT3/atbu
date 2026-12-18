@@ -129,9 +129,33 @@ def test_atbu_credential_file_read(tmp_path, values, expected):
 
 
 @pytest.mark.parametrize(
+    "version_name", ["oakchet_backup_credential_version", "atbu_credential_version"]
+)
+def test_credential_file_read_with_new_or_old_version_name(tmp_path, version_name):
+    values = {k: v for k, v in _AWS_ATBU_CREDENTIAL.items() if k != "atbu_credential_version"}
+    values[version_name] = ATBU_CREDENTIAL_FILE_VERSION
+    path = _write_json(tmp_path, "test-credential.json", values)
+
+    credential = read_credential_file(path)
+
+    assert (credential.provider, credential.container, credential.key) == (
+        "aws",
+        "atbu-test-bucket-01",
+        _AWS_KEY_ID,
+    )
+
+
+@pytest.mark.parametrize(
     "values,expected_message",
     [
         ({**_AWS_ATBU_CREDENTIAL, "atbu_credential_version": 2}, "has version 2"),
+        (
+            {
+                **{k: v for k, v in _AWS_ATBU_CREDENTIAL.items() if k != "atbu_credential_version"},
+                "oakchet_backup_credential_version": 2,
+            },
+            "has version 2",
+        ),
         ({**_AWS_ATBU_CREDENTIAL, "provider": "test-provider"}, "Unknown cloud provider"),
         ({k: v for k, v in _AWS_ATBU_CREDENTIAL.items() if k != "region"}, "missing region"),
         ({k: v for k, v in _AWS_ATBU_CREDENTIAL.items() if k != "secret"}, "missing secret"),

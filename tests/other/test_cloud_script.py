@@ -225,6 +225,12 @@ def _run_script(tmp_path, *, script_path, fake_name, fake_source, fake_env):
     return script_path, completed, calls, work, policy
 
 
+def _assert_credential_file_uses_new_version_name(path) -> None:
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert "oakchet_backup_credential_version" in written
+    assert "atbu_credential_version" not in written
+
+
 def test_script_file_name_and_never_overwritten(tmp_path):
     path = _write_aws_script(tmp_path)
     assert os.path.basename(path) == f"20261213-0930-atbu-{_STORAGE_DEF_NAME}-aws-setup.sh"
@@ -297,6 +303,7 @@ def test_aws_script_new_bucket_and_user(tmp_path):
     assert _AWS_SECRET not in completed.stdout + completed.stderr
     # 'cloud add' reads the file the script wrote.
     credential = read_credential_file(str(work / credential_file_name(_STORAGE_DEF_NAME)))
+    _assert_credential_file_uses_new_version_name(work / credential_file_name(_STORAGE_DEF_NAME))
     assert (credential.provider, credential.container, credential.region) == (
         "aws",
         bucket,
@@ -475,6 +482,7 @@ def test_azure_script_creates_everything(tmp_path):
     assert not any(_AZURE_ACCOUNT_KEY in call for call in calls)
     assert _AZURE_SAS not in completed.stdout + completed.stderr
     credential = read_credential_file(str(work / credential_file_name(_STORAGE_DEF_NAME)))
+    _assert_credential_file_uses_new_version_name(work / credential_file_name(_STORAGE_DEF_NAME))
     assert (credential.provider, credential.container, credential.key, credential.secret) == (
         "azure",
         _STORAGE_DEF_NAME,
@@ -628,6 +636,7 @@ def test_gcs_script_waits_for_new_service_account(tmp_path):
     # The first role is tried again after waiting, then the second.
     assert len(bindings) == 3 and "sleep 5" in calls
     assert (work / credential_file_name(_STORAGE_DEF_NAME)).exists()
+    _assert_credential_file_uses_new_version_name(work / credential_file_name(_STORAGE_DEF_NAME))
 
 
 @needs_bash

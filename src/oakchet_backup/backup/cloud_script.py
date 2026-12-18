@@ -61,7 +61,10 @@ from .cloud_setup_azure import (
     container_name_from_storage_def_name,
     policy_id_from_storage_def_name,
 )
-from .cloud_setup_existing import ATBU_CREDENTIAL_FILE_VERSION
+from .cloud_setup_existing import (
+    ATBU_CREDENTIAL_FILE_VERSION,
+    CREDENTIAL_VERSION_NAME_CURRENT,
+)
 from .cloud_setup_gcs import (
     GCS_BUCKET_NAME_RANDOM_BYTES,
     GCS_NAME_PREFIX,
@@ -195,7 +198,7 @@ aws iam create-access-key --user-name "$USER_NAME" --output json \\
 import json, os, sys
 key = json.load(sys.stdin)["AccessKey"]
 with open(os.environ["CREDENTIAL_FILE"], "x") as file:
-    json.dump({{"atbu_credential_version": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_AWS}",
+    json.dump({{"{CREDENTIAL_VERSION_NAME_CURRENT}": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_AWS}",
                "container": os.environ["BUCKET"], "region": os.environ["REGION"],
                "key": key["AccessKeyId"], "secret": key["SecretAccessKey"]}}, file, indent=2)
 '
@@ -323,7 +326,7 @@ az storage container generate-sas --name "$CONTAINER" --policy-name "$POLICY" --
     | CONTAINER="$CONTAINER" CREDENTIAL_FILE="$CREDENTIAL_FILE" python3 -c '
 import json, os, sys
 with open(os.environ["CREDENTIAL_FILE"], "x") as file:
-    json.dump({{"atbu_credential_version": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_AZURE}",
+    json.dump({{"{CREDENTIAL_VERSION_NAME_CURRENT}": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_AZURE}",
                "container": os.environ["CONTAINER"], "key": os.environ["AZURE_STORAGE_ACCOUNT"],
                "secret": sys.stdin.read().strip()}}, file, indent=2)
 '
@@ -438,7 +441,7 @@ import json, os
 with open(os.environ["KEY_FILE"]) as file:
     key = json.load(file)
 with open(os.environ["CREDENTIAL_FILE"], "x") as file:
-    json.dump({{"atbu_credential_version": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_GCS}",
+    json.dump({{"{CREDENTIAL_VERSION_NAME_CURRENT}": {ATBU_CREDENTIAL_FILE_VERSION}, "provider": "{CLOUD_PROVIDER_GCS}",
                "container": os.environ["BUCKET"], "project": key["project_id"],
                "key": key["client_email"], "secret": key["private_key"]}}, file, indent=2)
 os.remove(os.environ["KEY_FILE"])

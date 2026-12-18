@@ -1383,7 +1383,8 @@ key and an {CLOUD_PROVIDER_AWS} access key do not expire.""",
             default=None,
             help=f"""For {CLOUD_PROVIDER_GCS}: the path to {PRODUCT_NAME}'s Google OAuth client file (a
 Desktop app client), used to sign you in. Default: the path in the
-{ENV_GCS_OAUTH_CLIENT_FILE} environment variable.""",
+{ENV_GCS_OAUTH_CLIENT_FILE_CURRENT} environment variable (or
+{ENV_GCS_OAUTH_CLIENT_FILE}, its name before the rename).""",
         )
 
     def _add_cloud_add_arguments(parser):

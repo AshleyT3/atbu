@@ -420,11 +420,15 @@ def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> C
             credential_years=args.credential_years,
         )
     if provider_name == CLOUD_PROVIDER_GCS:
-        oauth_client_file = args.oauth_client_file or os.getenv(ENV_GCS_OAUTH_CLIENT_FILE)
+        oauth_client_file = (
+            args.oauth_client_file
+            or os.getenv(ENV_GCS_OAUTH_CLIENT_FILE_CURRENT)
+            or os.getenv(ENV_GCS_OAUTH_CLIENT_FILE)
+        )
         if not oauth_client_file:
             raise InvalidCommandLineArgument(
                 f"Google Cloud setup needs atbu's Google OAuth client file: use "
-                f"--oauth-client-file <path>, or set {ENV_GCS_OAUTH_CLIENT_FILE}."
+                f"--oauth-client-file <path>, or set {ENV_GCS_OAUTH_CLIENT_FILE_CURRENT}."
             )
         if not os.path.isfile(oauth_client_file):
             raise InvalidCommandLineArgument(

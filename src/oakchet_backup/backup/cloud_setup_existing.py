@@ -46,8 +46,9 @@ from .cloud_setup import (
     prompt_for_provider,
 )
 
-# The atbu credential file's format version. The file is JSON:
-#   {"atbu_credential_version": 1, "provider": "aws"|"azure"|"gcs",
+# The credential file's format version. The file is JSON (before the rename,
+# the first name was "atbu_credential_version"):
+#   {"oakchet_backup_credential_version": 1, "provider": "aws"|"azure"|"gcs",
 #    "container": <bucket or container>, "key": <key>, "secret": <secret>,
 #    "region": <AWS bucket region>, "project": <Google project>}
 # key is the AWS access key ID, the Azure storage account name, or the Google
@@ -55,6 +56,10 @@ from .cloud_setup import (
 # Azure container SAS, or the Google private key.
 ATBU_CREDENTIAL_FILE_VERSION = 1
 ATBU_CREDENTIAL_VERSION_NAME = "atbu_credential_version"
+# 'cloud script' writes CREDENTIAL_VERSION_NAME_CURRENT. A file it wrote before
+# the rename has ATBU_CREDENTIAL_VERSION_NAME. Both are read.
+CREDENTIAL_VERSION_NAME_CURRENT = "oakchet_backup_credential_version"
+CREDENTIAL_VERSION_NAMES = [CREDENTIAL_VERSION_NAME_CURRENT, ATBU_CREDENTIAL_VERSION_NAME]
 
 # A credential file is small: anything bigger is not one.
 CREDENTIAL_FILE_MAX_BYTES = 64 * 1024
@@ -88,7 +93,9 @@ def _check_provider(provider: str, where: str) -> str:
 
 
 def _read_atbu_credential(data: dict, path: str) -> ExistingCredential:
-    version = data.get(ATBU_CREDENTIAL_VERSION_NAME)
+    version = next(
+        (data[name] for name in CREDENTIAL_VERSION_NAMES if name in data), None
+    )
     if version != ATBU_CREDENTIAL_FILE_VERSION:
         raise InvalidCommandLineArgument(
             f"The atbu credential file has version {version}; this atbu reads version "
@@ -162,7 +169,7 @@ def read_credential_file(path: str) -> ExistingCredential:
     except json.JSONDecodeError:
         data = None
     if isinstance(data, dict):
-        if ATBU_CREDENTIAL_VERSION_NAME in data:
+        if any(name in data for name in CREDENTIAL_VERSION_NAMES):
             return _read_atbu_credential(data, path)
         if data.get("type") == "service_account":
             return _read_google_key(data, path)

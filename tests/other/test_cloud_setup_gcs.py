@@ -31,6 +31,7 @@ from oakchet_backup.backup.constants import (
     CONFIG_VALUE_NAME_DRIVER_STORAGE_PROJECT,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET,
     ENV_GCS_OAUTH_CLIENT_FILE,
+    ENV_GCS_OAUTH_CLIENT_FILE_CURRENT,
 )
 from oakchet_backup.backup.cloud_setup import (
     CLOUD_PROPAGATION_RETRY_SECONDS,
@@ -416,6 +417,7 @@ def test_save_passes_project_to_storage_def(monkeypatch):
 @pytest.mark.parametrize("client_file", [None, "test-missing-client-file.json"])
 def test_gcs_without_oauth_client_file_refused(monkeypatch, tmp_path, client_file):
     monkeypatch.delenv(ENV_GCS_OAUTH_CLIENT_FILE, raising=False)
+    monkeypatch.delenv(ENV_GCS_OAUTH_CLIENT_FILE_CURRENT, raising=False)
     # The name check reads the keyring; not needed here.
     monkeypatch.setattr(
         creds_cmdline, "check_new_storage_def_name", lambda storage_def_name: storage_def_name
@@ -426,6 +428,40 @@ def test_gcs_without_oauth_client_file_refused(monkeypatch, tmp_path, client_fil
     args = create_argparse().parse_args(command)
 
     with pytest.raises(InvalidCommandLineArgument, match="OAuth client file"):
+        cloud_setup.handle_cloud(args)
+
+
+@pytest.mark.parametrize(
+    "env_values, expected_file",
+    [
+        ({ENV_GCS_OAUTH_CLIENT_FILE_CURRENT: "test-new-name.json"}, "test-new-name.json"),
+        ({ENV_GCS_OAUTH_CLIENT_FILE: "test-old-name.json"}, "test-old-name.json"),
+        (
+            {
+                ENV_GCS_OAUTH_CLIENT_FILE_CURRENT: "test-new-name.json",
+                ENV_GCS_OAUTH_CLIENT_FILE: "test-old-name.json",
+            },
+            "test-new-name.json",
+        ),
+    ],
+)
+def test_gcs_oauth_client_file_from_new_or_old_variable(
+    monkeypatch, tmp_path, env_values, expected_file
+):
+    monkeypatch.delenv(ENV_GCS_OAUTH_CLIENT_FILE, raising=False)
+    monkeypatch.delenv(ENV_GCS_OAUTH_CLIENT_FILE_CURRENT, raising=False)
+    for name, file_name in env_values.items():
+        monkeypatch.setenv(name, str(tmp_path / file_name))
+    # The name check reads the keyring; not needed here.
+    monkeypatch.setattr(
+        creds_cmdline, "check_new_storage_def_name", lambda storage_def_name: storage_def_name
+    )
+    args = create_argparse().parse_args(
+        ["cloud", "create", _STORAGE_DEF_NAME, "--provider", "gcs"]
+    )
+
+    # The file does not exist, and the message names the file that was used.
+    with pytest.raises(InvalidCommandLineArgument, match=f"not found: .*{expected_file}"):
         cloud_setup.handle_cloud(args)
 
 
