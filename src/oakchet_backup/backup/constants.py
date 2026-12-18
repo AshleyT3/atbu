@@ -31,7 +31,28 @@ AT_PREFIX_U = "AT"
 ATBU_ACRONYM = f"{AT_PREFIX}bu"
 ATBU_ACRONUM_U = f"{AT_PREFIX_U}BU"
 
-ATBU_PROGRAM_NAME = ATBU_ACRONYM
+PRODUCT_NAME = "OakChet Backup"
+
+# The commands that start the program. The first is the default. 'atbu' is
+# installed by the atbu-pkg shim.
+PROGRAM_NAMES = ["oakchet-backup", "ocbackup", "oakbak", "atbu"]
+
+
+def _get_program_name() -> str:
+    """The command the user typed, so help and hints show it, or the first
+    of PROGRAM_NAMES when started some other way.
+    """
+    import sys  # pylint: disable=import-outside-toplevel
+    from pathlib import Path  # pylint: disable=import-outside-toplevel
+
+    if sys.argv and sys.argv[0]:
+        name = Path(sys.argv[0]).stem.lower()
+        if name in PROGRAM_NAMES:
+            return name
+    return PROGRAM_NAMES[0]
+
+
+ATBU_PROGRAM_NAME = _get_program_name()
 
 ATBU_PERSISTENT_INFO_EXTENSION = f".{ATBU_ACRONYM}"
 ATBU_PERSISTENT_INFO_DB_EXTENSION = f".{ATBU_ACRONYM}db"

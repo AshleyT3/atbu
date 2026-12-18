@@ -80,8 +80,8 @@ def test_google_roles_are_the_ones_atbu_grants():
 def test_guide_starts_with_the_fast_path_then_the_other_ways(provider):
     lines = guide_lines(provider)
 
-    create = lines.index(f"   atbu cloud create <name> --provider {provider}")
-    script = lines.index(f"        atbu cloud script <name> --provider {provider}")
+    create = lines.index(f"   oakchet-backup cloud create <name> --provider {provider}")
+    script = lines.index(f"        oakchet-backup cloud script <name> --provider {provider}")
     by_hand = lines.index("   - or by hand in the portal, as below.")
     assert lines[0].startswith("Fast path:")
     first_step = next(i for i, line in enumerate(lines) if line.startswith("1. "))
@@ -91,16 +91,16 @@ def test_guide_starts_with_the_fast_path_then_the_other_ways(provider):
 @pytest.mark.parametrize(
     "provider,add_command",
     [
-        (CLOUD_PROVIDER_AWS, "atbu cloud add <name> --file <the .csv file>"),
-        (CLOUD_PROVIDER_AZURE, "atbu cloud add <name> --provider azure"),
-        (CLOUD_PROVIDER_GCS, "atbu cloud add <name> --file <the .json key file>"),
+        (CLOUD_PROVIDER_AWS, "oakchet-backup cloud add <name> --file <the .csv file>"),
+        (CLOUD_PROVIDER_AZURE, "oakchet-backup cloud add <name> --provider azure"),
+        (CLOUD_PROVIDER_GCS, "oakchet-backup cloud add <name> --file <the .json key file>"),
     ],
 )
 def test_guide_ends_with_cloud_add_then_set_credential(provider, add_command):
     lines = guide_lines(provider)
 
     assert f"5. {add_command}" in lines
-    assert lines[-1] == "   atbu cloud set-credential <name>"
+    assert lines[-1] == "   oakchet-backup cloud set-credential <name>"
     # A link is followed by how to get there without it.
     assert "(Search the " in "\n".join(lines)
     # Fits a terminal.
@@ -131,4 +131,4 @@ def test_first_page_points_to_the_guide(monkeypatch, capsys):
 
     cloud_setup.prompt_for_setup_way("test-backup-01")
 
-    assert "atbu cloud guide <provider>" in capsys.readouterr().out
+    assert "oakchet-backup cloud guide <provider>" in capsys.readouterr().out

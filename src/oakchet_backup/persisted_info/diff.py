@@ -392,7 +392,7 @@ class RemoveFileInformationCommand(FileInformationCommandBase):
             file_info_to_remove.info_data_file_path
         ):
             raise InvalidStateError(
-                f"Unexpected state: {ATBU_ACRONUM_U} configuration file note found: "
+                f"Unexpected state: {PRODUCT_NAME} configuration file note found: "
                 f"{file_info_to_remove.info_data_file_path}"
             )
         if not dryrun:

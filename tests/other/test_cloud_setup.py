@@ -186,10 +186,10 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     assert max(len(line) for line in output.splitlines()) <= 100
     assert "*** SETUP SUCCESS ***" in output
     dest = f"storage-def:{_STORAGE_DEF_NAME}"
-    assert f"atbu backup C:\\MyData {dest} --ih" in output
-    assert f"atbu backup C:\\MyData {dest} --full" in output
-    assert f"atbu restore {dest} C:\\MyData-restored" in output
-    assert f"atbu verify {dest} backup:last files:*" in output
+    assert f"oakchet-backup backup C:\\MyData {dest} --ih" in output
+    assert f"oakchet-backup backup C:\\MyData {dest} --full" in output
+    assert f"oakchet-backup restore {dest} C:\\MyData-restored" in output
+    assert f"oakchet-backup verify {dest} backup:last files:*" in output
     account_name = provider.storage_account
     assert re.fullmatch(r"atbu[a-z0-9]{12}", account_name)
     assert _creating_calls(api) == [

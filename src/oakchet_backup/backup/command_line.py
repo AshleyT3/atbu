@@ -354,12 +354,12 @@ exports password-protected credentials.).
 By using an exported configuration, you can keep a configuration and its secrets off a client system,
 and only make them available when performing backup operations. For example:
 
-    1. atbu creds export storage-def:my-cloud-backup F:\\B\\my-cloud-backup-config.json, where F:
+    1. {ATBU_PROGRAM_NAME} creds export storage-def:my-cloud-backup F:\\B\\my-cloud-backup-config.json, where F:
        is a USB Drive.
 
     2. Insert the USB Drive and perform a backup, referencing the F: .json config file.
        Example:
-           atbu backup C:\\MyFiles storage-def:my-cloud-backup --full --config-file F:\\B\\my-cloud-backup-config.json
+           {ATBU_PROGRAM_NAME} backup C:\\MyFiles storage-def:my-cloud-backup --full --config-file F:\\B\\my-cloud-backup-config.json
 
 When you run the backup command in step 2, {ATBU_PROGRAM_NAME} will use the backup storage definition configuration
 information, including secrets, stored in the "F:\\B\\my-cloud-backup-config.json" file.
@@ -369,7 +369,7 @@ in the default locations (i.e., the backup information is still stored on the lo
 the backup information offline (along with the storage definition configuration) you can perform the
 following general steps:
 
-    1. atbu creds export storage-def:my-cloud-backup F:\\B\\my-cloud-backup-config.json.
+    1. {ATBU_PROGRAM_NAME} creds export storage-def:my-cloud-backup F:\\B\\my-cloud-backup-config.json.
 
     2. Edit F:\\B\\my-cloud-backup-config.json, adding the following settings:
         ...
@@ -383,7 +383,7 @@ following general steps:
 
     3. Perform a backup.
        Example:
-           atbu backup C:\\MyFiles storage-def:my-cloud-backup --full --config-file F:\\B\\my-cloud-backup-config.json
+           {ATBU_PROGRAM_NAME} backup C:\\MyFiles storage-def:my-cloud-backup --full --config-file F:\\B\\my-cloud-backup-config.json
 
 The above 3 steps are similar to the prior example except that a new step #2 has been inserted. This
 new step #2 modifies the exported .json configuration to disable default backup information
@@ -524,7 +524,8 @@ def create_argparse():
     # Root parser
     #
     parser = argparse.ArgumentParser(
-        description=f"{ATBU_ACRONUM_U} v{ATBU_VERSION_STRING}",
+        prog=ATBU_PROGRAM_NAME,
+        description=f"{PRODUCT_NAME} v{ATBU_VERSION_STRING}",
         formatter_class=AtbuRawTextHelpFormatter,
     )
 
@@ -648,7 +649,7 @@ to export a backup storage definition configuration to a .json file. You can the
 specify that json file as the argument to --config-file when you run backup, restore,
 etc. commands.
 
-When running a backup command with --config-file specified, ATBU will consider
+When running a backup command with --config-file specified, {PRODUCT_NAME} will consider
 credentials in that file for the storage definition in question. You can delete
 the credentials from your local system's keystore and thereby keep your storage
 config and credentials offline when not backing up.
@@ -1380,7 +1381,7 @@ key and an {CLOUD_PROVIDER_AWS} access key do not expire.""",
             "--oauth-client-file",
             type=str,
             default=None,
-            help=f"""For {CLOUD_PROVIDER_GCS}: the path to atbu's Google OAuth client file (a
+            help=f"""For {CLOUD_PROVIDER_GCS}: the path to {PRODUCT_NAME}'s Google OAuth client file (a
 Desktop app client), used to sign you in. Default: the path in the
 {ENV_GCS_OAUTH_CLIENT_FILE} environment variable.""",
         )
@@ -1390,7 +1391,7 @@ Desktop app client), used to sign you in. Default: the path in the
             "--file",
             type=str,
             default=None,
-            help="""A file holding the credential: an atbu credential file, a Google service
+            help=f"""A file holding the credential: an {PRODUCT_NAME} credential file, a Google service
 account key .json, or an AWS access key .csv. If not given, you are asked
 for the credential (hidden input).""",
         )
@@ -1404,7 +1405,7 @@ for the credential (hidden input).""",
         )
 
     cloud_create_description = f"""
-atbu signs you in and creates everything, guided step by step:
+{PRODUCT_NAME} signs you in and creates everything, guided step by step:
 
     1. Sign in to the cloud provider. For Azure on Windows, the Windows account
        picker is shown; otherwise, the browser. You always choose the account.
@@ -1420,7 +1421,7 @@ atbu signs you in and creates everything, guided step by step:
        keyring), and you choose whether backups are encrypted.
 
 Your sign-in is used only during setup, and removed when setup ends. Backups
-use only the limited credential. For a few minutes, atbu has broad access to
+use only the limited credential. For a few minutes, {PRODUCT_NAME} has broad access to
 your cloud account: if you prefer it never does, set up the cloud side in your
 provider's own site and use '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'.
 
@@ -1430,17 +1431,17 @@ Supported providers: {', '.join(CLOUD_PROVIDERS)}.
 Add a cloud backup destination from a credential you already have, made in
 your cloud provider's own site. Best: one limited to one bucket (or
 container), for example made by hand in the provider's portal, or by
-'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT}'. atbu never signs in to your account.
+'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT}'. {PRODUCT_NAME} never signs in to your account.
 
 The credential can be:
-    - an atbu credential file (any provider);
+    - an {PRODUCT_NAME} credential file (any provider);
     - AWS: an access key ID and secret, or the .csv AWS offers when the key is
       created;
     - Azure: a container SAS, or the container's SAS URL;
     - Google Cloud: a service account key .json file.
 
-Before anything is saved, atbu checks the credential can list the bucket. If
-the credential was read from a file, atbu then offers to delete the file.
+Before anything is saved, {PRODUCT_NAME} checks the credential can list the bucket. If
+the credential was read from a file, {PRODUCT_NAME} then offers to delete the file.
 
 Supported providers: {', '.join(CLOUD_PROVIDERS)}.
 """
@@ -1453,8 +1454,8 @@ Supported providers: {', '.join(CLOUD_PROVIDERS)}.
         description=f"""
 Set up a cloud backup destination. You are asked which way:
 
-    1) atbu sets it up for you (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}').
-    2) You run a setup script atbu writes, in your cloud provider's browser
+    1) {PRODUCT_NAME} sets it up for you (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}').
+    2) You run a setup script {PRODUCT_NAME} writes, in your cloud provider's browser
        terminal; then enter the credential file it made (same as
        '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT}', then '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} --file').
     3) You already have a credential (same as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}').
@@ -1478,7 +1479,7 @@ Examples:
         CLOUD_SUBCMD_CREATE,
         parents=[parser_common],
         formatter_class=argparse.RawTextHelpFormatter,
-        help="""Sign in to a cloud provider, and let atbu create a backup destination.""",
+        help=f"""Sign in to a cloud provider, and let {PRODUCT_NAME} create a backup destination.""",
         description=f"""{cloud_create_description}
 Examples:
 
@@ -1517,11 +1518,11 @@ Examples:
         description=f"""
 Write a short setup script that you read, then run in your cloud provider's
 browser terminal (AWS CloudShell, Azure Cloud Shell, Google Cloud Shell),
-signed in there as yourself. atbu never
+signed in there as yourself. {PRODUCT_NAME} never
 runs it, and never has access to your cloud account.
 
 The script creates a bucket or container (or uses an existing one that already
-has what atbu needs) and a credential limited to it: it can list, upload and
+has what {PRODUCT_NAME} needs) and a credential limited to it: it can list, upload and
 read backup files, but cannot delete them, or overwrite them (AWS: versioning
 keeps an overwritten file's old version). It never deletes anything, and never
 changes what already exists, except that for Google Cloud, it gives the new
@@ -1554,7 +1555,7 @@ Replace the credential of a cloud backup destination, for example after
 rotating an AWS access key, or when an Azure SAS expires. The new credential
 is read as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}' reads one:
 
-    - an atbu credential file (any provider);
+    - an {PRODUCT_NAME} credential file (any provider);
     - AWS: an access key ID and secret, or the .csv AWS offers when the key is
       created;
     - Azure: the container's "Blob SAS URL" or "Blob SAS token";
@@ -1564,7 +1565,7 @@ It must be for the same bucket (or container): a credential for another is
 refused. It is checked before anything is saved. Only the credential changes
 (the key, e.g., an AWS access key ID, and the secret); the backup encryption
 key and everything else stay. The old credential still works until you
-revoke it in your cloud provider's site: atbu says where.
+revoke it in your cloud provider's site: {PRODUCT_NAME} says where.
 
 Examples:
 
@@ -1582,7 +1583,7 @@ Examples:
         "--file",
         type=str,
         default=None,
-        help="""A file holding the new credential: an atbu credential file, a Google
+        help=f"""A file holding the new credential: an {PRODUCT_NAME} credential file, a Google
 service account key .json, or an AWS access key .csv. If not given, you are
 asked for the credential (hidden input).""",
     )
@@ -1596,7 +1597,7 @@ asked for the credential (hidden input).""",
 Show general steps to set up a cloud backup destination by hand, in your cloud
 provider's portal: a private bucket (or container) and a credential limited to
 it, as '{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE}' makes. The last step is
-'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'. atbu does not sign in to your account.
+'{ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD}'. {PRODUCT_NAME} does not sign in to your account.
 
 Examples:
 
@@ -2157,10 +2158,10 @@ item in c:\SourceDir matches date, size, digest exactly with the d:\OrigMirrorDi
 date, size, digest match, but the name differs, the renamed item takes on the name of the item in
 c:\SourceDir, so perhaps this renaming could be considered the most volatile aspsect of arranging.
 
-Hint: Create digests separately from the arrange command by using atbu update-digests. For example,
+Hint: Create digests separately from the arrange command by using {ATBU_PROGRAM_NAME} update-digests. For example,
 for large media items, it may be advantageous to use '--per-file' .atbu files. It can take a while
 to generate .atbu files and related digests for a large amount of data. To create these in advance,
-separate from the arrange operation, use 'atbu update-digests'. If you do not create digests
+separate from the arrange operation, use '{ATBU_PROGRAM_NAME} update-digests'. If you do not create digests
 in advance, the first thing the 'arrange' command will do is implicitly run update-digests.
 """,
         parents=[parser_common, common_update_stale, common_change_detection_type],
@@ -2387,7 +2388,7 @@ def main(argv=None):
     global_init()
     initialize_logging_basic()
     # pdb.set_trace()
-    logging.info(f"{ATBU_ACRONYM} - v{ATBU_VERSION_STRING}")
+    logging.info(f"{PRODUCT_NAME} v{ATBU_VERSION_STRING}")
 
     parser = create_argparse()
     args = parser.parse_args(argv)

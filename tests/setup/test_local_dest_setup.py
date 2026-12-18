@@ -348,7 +348,7 @@ def test_new_dest_export_suggested_last(
         "Without the key, the backup cannot be restored. Consider exporting",
         "a copy of the key to offline storage, such as removable media,",
         "in case you need it for recovery:",
-        f"    atbu creds export {dest_dir} <file>.json",
+        f"    oakchet-backup creds export {dest_dir} <file>.json",
     ]
 
 

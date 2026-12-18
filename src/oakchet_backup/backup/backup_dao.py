@@ -763,7 +763,7 @@ class BackupInformationDatabase(BackupInformationDatabaseEntity):
         else:
             raise BackupInformationError(
                 f"Unknown backup information database file type. "
-                f"Only SQLite backup information is supported. An earlier atbu "
+                f"Only SQLite backup information is supported. An earlier atbu-pkg "
                 f"release that supports JSON backup information can convert it: "
                 f"run a backup with '--db-type sqlite'. The file:\n"
                 f"{backup_database_file_path}"
