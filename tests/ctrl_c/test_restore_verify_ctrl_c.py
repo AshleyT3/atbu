@@ -33,7 +33,7 @@ import ctypes, os, subprocess, sys, time
 def count_files(watch_dir):
     n = 0
     for root, dirs, files in os.walk(watch_dir):
-        dirs[:] = [d for d in dirs if d != ".atbu" and not d.startswith("atbu_resttmp_")]
+        dirs[:] = [d for d in dirs if d not in (".atbu", ".oakchet") and not d.startswith("atbu_resttmp_")]
         n += len(files)
     return n
 

@@ -67,7 +67,7 @@ def test_backup_refused_at_start_removes_temp_folder(tmp_path: Path):
     assert list(temp_dir.glob("atbu_bktmp_*")) == []
     # Give the destination another ID, so loading its backup history is
     # refused: the history belongs to another destination.
-    config_path = dest_dir / ".atbu" / "atbu-config.json"
+    config_path = dest_dir / ".oakchet" / "backup" / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     # Test data only.
     config["storage-definitions"]["test-dest"]["id"] = (

@@ -60,7 +60,7 @@ def _make_source(tmp_path: Path) -> Path:
 
 def _get_dest_id(dest_dir: Path) -> str:
     config = json.loads(
-        (dest_dir / ".atbu" / "atbu-config.json").read_text(encoding="utf-8")
+        (dest_dir / ".oakchet" / "backup" / "config.json").read_text(encoding="utf-8")
     )
     return config["storage-definitions"]["test-dest"]["id"]
 
@@ -94,7 +94,7 @@ def test_new_history_stores_destination_id(tmp_path: Path):
     )
 
     assert returncode == 0, output
-    history_path = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+    history_path = dest_dir / ".oakchet" / "backup" / "history" / "test-dest.atbuinf"
     assert _get_stored_dest_id(history_path) == _get_dest_id(dest_dir)
 
 
@@ -103,7 +103,7 @@ def test_same_name_destination_sharing_home_history_refused(tmp_path: Path):
     source_dir = _make_source(tmp_path)
     dest_a_dir = tmp_path / "a" / "test-dest"
     dest_b_dir = tmp_path / "b" / "test-dest"
-    home_info_dir = tmp_path / "home" / ".atbu" / "atbu-backup-info"
+    home_info_dir = tmp_path / "home" / ".oakchet" / "backup" / "history"
     returncode, output = _run_atbu(
         env,
         ["backup", str(source_dir), str(dest_a_dir), "--full",
@@ -153,7 +153,7 @@ def test_history_without_destination_id_gets_it_on_next_backup(tmp_path: Path):
     )
     assert returncode == 0, output
     # Make the history as it was at schema version 0.04, before IDs were stored.
-    history_path = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+    history_path = dest_dir / ".oakchet" / "backup" / "history" / "test-dest.atbuinf"
     conn = sqlite3.connect(history_path)
     try:
         conn.execute("ALTER TABLE backups DROP COLUMN storage_def_id")

@@ -149,6 +149,13 @@ ATBU_DEFAULT_CONFIG_DIR_NAME = f".{ATBU_ACRONYM}"
 ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX = f"{ATBU_ACRONYM}-stgdef--"
 ATBU_USER_DEFAULT_CONFIG_FILE_NAME = f"{ATBU_ACRONYM}-config.json"
 ATBU_DEFAULT_BACKUP_INFO_SUBDIR = f"{ATBU_ACRONYM}-backup-info"
+# The config folder layout used in a root (the home directory or a filesystem
+# destination) where the ATBU_DEFAULT_CONFIG_DIR_NAME folder does not exist.
+# Where that folder exists, it is used with the ATBU_* names above.
+CONFIG_DIR_PARTS_CURRENT = (".oakchet", "backup")
+USER_DEFAULT_CONFIG_FILE_NAME_CURRENT = "config.json"
+STGDEF_CONFIG_FILE_NAME_PREFIX_CURRENT = "stgdef--"
+BACKUP_INFO_SUBDIR_CURRENT = "history"
 REPLACEMENT_FIELD_DEFAULT_CONFIG_DIR = "{DEFAULT_CONFIG_DIR}"
 REPLACEMENT_FIELD_CONFIG_DIR = "{CONFIG_DIR}"
 REPLACEMENT_FIELDS = [

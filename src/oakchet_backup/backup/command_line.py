@@ -271,6 +271,9 @@ storage_def_specifier_help = f"""
                 - files:*.txt will select all files ending with ".txt"
 """
 
+_CONFIG_DIR_HELP = "/".join(CONFIG_DIR_PARTS_CURRENT)
+_BACKUP_INFO_DIR_HELP = f"{_CONFIG_DIR_HELP}/{BACKUP_INFO_SUBDIR_CURRENT}"
+
 backup_information_switch_help = f"""
 Backup Information (BI)
 =======================
@@ -281,13 +284,16 @@ section discusses BI, BI-related files and locations.
 By default, {ATBU_PROGRAM_NAME} stores BI in the following locations:
 
     For cloud storage definitions:
-        Primary: <HOME>/{ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}
+        Primary: <HOME>/{_BACKUP_INFO_DIR_HELP}
         Secondary: None
 
     For file system storage definitions:
-        Primary: <HOME>/{ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}
-        Secondary: <backup-dest>/{ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}
+        Primary: <HOME>/{_BACKUP_INFO_DIR_HELP}
+        Secondary: <backup-dest>/{_BACKUP_INFO_DIR_HELP}
         (Basically, file system storage backups store a copy on the destination storage media.)
+
+A home directory or destination that already has a {ATBU_DEFAULT_CONFIG_DIR_NAME} folder keeps using it. There, the
+directory is {ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR} instead of {_BACKUP_INFO_DIR_HELP}.
 
 You can override the defaults by specifying configuration settings in your backup's storage definition
 configuration .json file. You can specify backup information directory configuration information in
@@ -306,7 +312,7 @@ If the above were added to a cloud storage definition configuration, {ATBU_PROGR
 the following backup information directories...
 
     For cloud storage definitions:
-        Primary: <HOME>/{ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}
+        Primary: <HOME>/{_BACKUP_INFO_DIR_HELP}
         Secondary: F:\\MyBackupInfo
 
 Notice that the default primary is still the same but now there is a secondary when before there was
@@ -376,7 +382,7 @@ following general steps:
         \"{CONFIG_SECTION_GENERAL}\": {{
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS}\": true,
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR}\": [
-                "{{CONFIG_DIR}}/atbu-backup-info"
+                "{{CONFIG_DIR}}/history"
             ]
         }}
         ...
@@ -388,22 +394,22 @@ following general steps:
 The above 3 steps are similar to the prior example except that a new step #2 has been inserted. This
 new step #2 modifies the exported .json configuration to disable default backup information
 directories, while also specifying the primary (and only) backup information directory should be
-"{{CONFIG_DIR}}/atbu-backup-info".
+"{{CONFIG_DIR}}/history".
 
 The "{{CONFIG_DIR}}" string is replaced with the directory where the configuration file itself is
 located, F:\\B\\my-cloud-backup-config.json. Given this, the location of the backup information
-directory would be "F:\\B\\atbu-backup-info\\...".
+directory would be "F:\\B\\history\\...".
 
 IMPORTANT: For large backups, ensure the location of any backup information directory is well-performing.
 If you use a very slow USB Drive, reading/writing large backup information files can be time consuming.
 
 In addition to "{{CONFIG_DIR}}", you can also specify "{{DEFAULT_CONFIG_DIR}}" which is the default
-HOME {ATBU_DEFAULT_CONFIG_DIR_NAME} configuration directory.
+HOME configuration directory.
 
 Here is a summary of the replacements:
 
-    "{{DEFAULT_CONFIG_DIR}}": The <HOME>/{ATBU_DEFAULT_CONFIG_DIR_NAME} location. 
-    "{{CONFIG_DIR}}": The <config>/{ATBU_DEFAULT_CONFIG_DIR_NAME} location.
+    "{{DEFAULT_CONFIG_DIR}}": The <HOME>/{_CONFIG_DIR_HELP} location (or <HOME>/{ATBU_DEFAULT_CONFIG_DIR_NAME}).
+    "{{CONFIG_DIR}}": The directory where the configuration file is located.
 
 If you want to add multiple backup information directories to your configuration, simply add an
 element to the .json array. For example:
@@ -412,40 +418,40 @@ element to the .json array. For example:
         \"{CONFIG_SECTION_GENERAL}\": {{
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS}\": true,
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR}\": [
-                "{{CONFIG_DIR}}/atbu-backup-info",
-                "G:\\\\B\\\\atbu-backup-info"
+                "{{CONFIG_DIR}}/history",
+                "G:\\\\B\\\\history"
             ]
         }}
         ...
 
 Because \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS}\" is set to true, there are no defaults implicitly inserted,
 so the primary backup information directory is therefore the first one explicitly configured, which
-in this case is "{{CONFIG_DIR}}/atbu-backup-info". Additionally, there is one secondary backup
+in this case is "{{CONFIG_DIR}}/history". Additionally, there is one secondary backup
 information directory specified. All together, the BI directory configuration ends up being as
 follows:
 
-    Primary: "{{CONFIG_DIR}}/atbu-backup-info"
-    Secondary #1: "G:\\B\\atbu-backup-info"
+    Primary: "{{CONFIG_DIR}}/history"
+    Secondary #1: "G:\\B\\history"
 
 Consider the following configuration that does not disable default backup information directories:
         ...
         \"{CONFIG_SECTION_GENERAL}\": {{
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS}\": false,
             \"{CONFIG_VALUE_NAME_BACKUP_INFO_DIR}\": [
-                "{{CONFIG_DIR}}/atbu-backup-info",
-                "G:\\\\B\\\\atbu-backup-info"
+                "{{CONFIG_DIR}}/history",
+                "G:\\\\B\\\\history"
             ]
         }}
         ...
 
 The result would be the following:
 
-    Primary: "{{DEFAULT_CONFIG_DIR}}/atbu-backup-info"
-    Secondary #1: "{{CONFIG_DIR}}/atbu-backup-info"
-    Secondary #2: "G:\\B\\atbu-backup-info"
+    Primary: "{{DEFAULT_CONFIG_DIR}}/history"
+    Secondary #1: "{{CONFIG_DIR}}/history"
+    Secondary #2: "G:\\B\\history"
 
 The above result is because, with defaults active, the primary is always implicitly the default HOME
-{ATBU_DEFAULT_CONFIG_DIR_NAME} configuration directory. This means the two directories explicitly specified become secondary
+configuration directory. This means the two directories explicitly specified become secondary
 backup information directories.
 
 Additional Information
@@ -1272,7 +1278,7 @@ will be skipped (i.e., user only prompted once re storage defintiion).
         "--create-config",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help=f"""Create a {ATBU_USER_DEFAULT_CONFIG_FILE_NAME} configuration if one does not exist.""",
+        help=f"""Create a configuration if one does not exist.""",
     )
     cred_import_cred_parser.add_argument(
         "--prompt",
@@ -1659,7 +1665,7 @@ path and the config filename to import.
 
 The storage definition/credential backup config file is
 created by exporting using '{ATBU_PROGRAM_NAME} creds export ...'. For good
-measure, you should always backup <home>/{ATBU_DEFAULT_CONFIG_DIR_NAME}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}
+measure, you should always backup <home>/{_BACKUP_INFO_DIR_HELP}
 before performing backup info recovery in case you are uncertain
 what you are doing, or otherwise later desire to use or look at
 what you had before recovery.

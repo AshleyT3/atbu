@@ -91,7 +91,7 @@ def backups(tmp_path_factory):
 
 
 def _get_storage_object_path(dest_dir: Path, file_name: str) -> Path:
-    con = sqlite3.connect(glob.glob(str(dest_dir / ".atbu" / "atbu-backup-info" / "*.atbuinf"))[0])
+    con = sqlite3.connect(glob.glob(str(dest_dir / ".oakchet" / "backup" / "history" / "*.atbuinf"))[0])
     try:
         for path, object_name in con.execute(
             "SELECT pv.path, b.storage_object_name FROM backup_file_info b "

@@ -76,6 +76,10 @@ from oakchet_backup.backup import backup_constants, cloud_setup_existing, consta
             "CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD_CURRENT",
             "OakChet-Backup-storage-password",
         ),
+        (constants, "CONFIG_DIR_PARTS_CURRENT", (".oakchet", "backup")),
+        (constants, "USER_DEFAULT_CONFIG_FILE_NAME_CURRENT", "config.json"),
+        (constants, "STGDEF_CONFIG_FILE_NAME_PREFIX_CURRENT", "stgdef--"),
+        (constants, "BACKUP_INFO_SUBDIR_CURRENT", "history"),
     ],
 )
 def test_existing_data_name_is_unchanged(module, name, value):

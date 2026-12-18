@@ -332,7 +332,7 @@ def test_new_dest_export_suggested_last(
     key_location = (
         "OS keyring: service 'test-dest', username 'OakChet-Backup-enc-key'"
         if is_keyring
-        else str(dest_dir / ".atbu")
+        else str(dest_dir / ".oakchet" / "backup")
     )
     messages = [record.getMessage() for record in caplog.records]
     # The suggestion follows the backup's final result line.
@@ -415,10 +415,11 @@ def test_backup_restore_unprotected_key(tmp_path: Path):
     assert "without password protection" in outputs[0]
     # The incremental backup found the first backup in the history.
     assert "Total unchanged files ....................... 4" in outputs[1]
-    assert list((dest_dir / ".atbu" / "atbu-backup-info").glob("test-dest.atbuinf"))
-    # Nothing is kept in the home directory. The ".atbu" folder itself is
+    assert list((dest_dir / ".oakchet" / "backup" / "history").glob("test-dest.atbuinf"))
+    # Nothing is kept in the home directory. The config folder itself is
     # created for the process lock file, which is deleted after use.
-    assert not list((home_dir / ".atbu").iterdir())
+    assert not list((home_dir / ".oakchet" / "backup").iterdir())
+    assert not (home_dir / ".atbu").exists()
     for i in range(5):
         name = f"test-file-{i}.bin"
         assert (restore_dir / name).read_bytes() == (source_dir / name).read_bytes()
@@ -472,6 +473,7 @@ def test_new_dest_no_encryption_option_conflict(
             is_no_encryption=True,
             **other_option,
         )
+    assert not (tmp_path / "test-dest" / ".oakchet").exists()
     assert not (tmp_path / "test-dest" / ".atbu").exists()
 
 
@@ -550,8 +552,8 @@ def test_new_dest_history_location(
 ):
     _run_backup_new_dest(tmp_path, monkeypatch, options)
 
-    home_bid = (tmp_path / "home" / ".atbu" / "atbu-backup-info").resolve()
-    dest_bid = (tmp_path / "test-dest" / ".atbu" / "atbu-backup-info").resolve()
+    home_bid = (tmp_path / "home" / ".oakchet" / "backup" / "history").resolve()
+    dest_bid = (tmp_path / "test-dest" / ".oakchet" / "backup" / "history").resolve()
     if is_history_in_home:
         # As before: the primary backup history is in the home directory, with
         # a copy in the destination.
@@ -618,9 +620,9 @@ def test_new_dest_name_not_usable(tmp_path: Path, monkeypatch, name, expected_er
     # Test data only: a storage definition in the home folder (such as a cloud
     # destination) already uses the name. Another local destination using the
     # same name is not detected, since its definition is kept in its own folder.
-    atbu_dir = tmp_path / "home" / ".atbu"
-    atbu_dir.mkdir()
-    (atbu_dir / "atbu-stgdef--test-dest.json").write_text("{}")
+    config_dir = tmp_path / "home" / ".oakchet" / "backup"
+    config_dir.mkdir(parents=True)
+    (config_dir / "stgdef--test-dest.json").write_text("{}")
     with pytest.raises(InvalidCommandLineArgument, match=re.escape(expected_error)):
         get_local_filesystem_backup_with_wizard(
             storage_location_path=tmp_path / "other-dest",
@@ -651,8 +653,8 @@ def test_new_dest_history_exists_refused(
     _isolate_home(monkeypatch, tmp_path / "home")
     dest_dir = tmp_path / "test-dest"
     history_dir = {
-        "home": tmp_path / "home" / ".atbu" / "atbu-backup-info",
-        "dest": dest_dir / ".atbu" / "atbu-backup-info",
+        "home": tmp_path / "home" / ".oakchet" / "backup" / "history",
+        "dest": dest_dir / ".oakchet" / "backup" / "history",
     }[history_in]
     history_path = _write_test_history_file(history_dir)
 
@@ -680,7 +682,7 @@ def test_new_dest_history_exists_refused(
 
 def test_new_dest_home_history_unused_not_refused(tmp_path: Path, monkeypatch):
     _isolate_home(monkeypatch, tmp_path / "home")
-    _write_test_history_file(tmp_path / "home" / ".atbu" / "atbu-backup-info")
+    _write_test_history_file(tmp_path / "home" / ".oakchet" / "backup" / "history")
 
     # The history is kept only in the destination, so the home history file
     # with the same name is not used and does not block the name.
@@ -695,7 +697,7 @@ def test_new_dest_prompt_history_exists_asks_again(
     tmp_path: Path, monkeypatch, capsys, test_credential_store
 ):
     _isolate_home(monkeypatch, tmp_path / "home")
-    _write_test_history_file(tmp_path / "home" / ".atbu" / "atbu-backup-info")
+    _write_test_history_file(tmp_path / "home" / ".oakchet" / "backup" / "history")
     # ENTER (the default name, whose history exists), then another name. Any
     # further question raises StopIteration rather than looping forever.
     answers = iter(["", "test-other-name"])
@@ -756,7 +758,7 @@ def test_backup_recreated_dest_with_home_history_refused(tmp_path: Path):
     env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
     atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
-    home_history = home_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+    home_history = home_dir / ".oakchet" / "backup" / "history" / "test-dest.atbuinf"
 
     def run_atbu(args):
         return subprocess.run(
@@ -833,7 +835,7 @@ def _set_backup_password(
 
 
 def _get_saved_backup_info_dirs(dest_dir: Path) -> list[str]:
-    atbu_cfg = AtbuConfig(path=dest_dir / ".atbu" / "atbu-config.json")
+    atbu_cfg = AtbuConfig(path=dest_dir / ".oakchet" / "backup" / "config.json")
     atbu_cfg.load_config_file(create_if_not_exist=False)
     return [str(bid) for bid in atbu_cfg.get_config_backup_info_dirs()]
 
@@ -854,7 +856,7 @@ def test_load_dest_config_keeps_backup_info_dirs(tmp_path: Path, monkeypatch):
             create_if_not_exist=False,
         )
         assert [str(bid) for bid in atbu_cfg.get_config_backup_info_dirs()] == [
-            str(Path("{CONFIG_DIR}/atbu-backup-info"))
+            str(Path("{CONFIG_DIR}/history"))
         ]
 
 

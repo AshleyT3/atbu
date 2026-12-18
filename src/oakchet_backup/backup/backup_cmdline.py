@@ -28,6 +28,7 @@ from .exception import *
 
 from .config import (
     AtbuConfig,
+    get_config_dir_layout,
     is_storage_def_name_ok,
     parse_storage_def_specifier,
 )
@@ -252,17 +253,12 @@ def get_new_storage_def_name_problem(
         return f"A storage definition named '{storage_def_name}' already exists."
     history_file_name = f"{storage_def_name}{BACKUP_INFO_EXTENSION}"
     history_paths = [
-        storage_location_path
-        / ATBU_DEFAULT_CONFIG_DIR_NAME
-        / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
-        / history_file_name
+        get_config_dir_layout(storage_location_path).backup_info_dir / history_file_name
     ]
     if is_history_in_home:
         # Not get_default_backup_info_dir(), which creates the directory.
         history_paths.append(
-            AtbuConfig.get_user_default_config_dir()
-            / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
-            / history_file_name
+            AtbuConfig.get_user_config_dir_layout().backup_info_dir / history_file_name
         )
     for history_path in history_paths:
         if history_path.exists():
@@ -291,14 +287,16 @@ def get_new_storage_def_name_problem(
 
 def set_backup_history_in_destination(storage_atbu_cfg: AtbuConfig):
     """Keep the backup history (backup information) only in the destination's
-    configuration directory (i.e., "{CONFIG_DIR}/atbu-backup-info") rather than
-    the user's home directory being the primary location.
+    configuration directory (i.e., "{CONFIG_DIR}/history", or
+    "{CONFIG_DIR}/atbu-backup-info" in an older .atbu folder) rather than the
+    user's home directory being the primary location.
     """
     storage_atbu_cfg.get_general_section()[
         CONFIG_VALUE_NAME_BACKUP_INFO_DIR_NO_DEFAULTS
     ] = True
+    layout = storage_atbu_cfg.get_filesystem_storage_def_config_dir_layout()
     storage_atbu_cfg.set_config_backup_info_dirs(
-        bid_list=[f"{REPLACEMENT_FIELD_CONFIG_DIR}/{ATBU_DEFAULT_BACKUP_INFO_SUBDIR}"]
+        bid_list=[f"{REPLACEMENT_FIELD_CONFIG_DIR}/{layout.backup_info_subdir}"]
     )
     print(f"The backup history is kept in the destination.")
 
@@ -522,7 +520,7 @@ def handle_backup(args):
     #
     # The config to use is the one relating to the backup destination.
     # If it's a filesystem local disk then atbu_cfg_to_use is usually
-    # the ATBU config file found in that disk's .atbu folder, otherwise
+    # the config file found in that disk's config folder, otherwise
     # it's a storage config in the user's default config directory.
     #
     atbu_cfg_to_use: AtbuConfig = None
@@ -640,7 +638,7 @@ def handle_backup(args):
             if new_storage_def_key_location is not None and not args.no_hints:
                 # The last output, so it is not missed.
                 log_key_export_suggestion(
-                    storage_location_path=atbu_cfg_to_use.path.parent.parent,
+                    storage_location_path=atbu_cfg_to_use.get_filesystem_storage_def_root_dir(),
                     key_location=new_storage_def_key_location,
                 )
             return exit_code

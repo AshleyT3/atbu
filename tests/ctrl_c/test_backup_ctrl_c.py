@@ -32,7 +32,7 @@ import ctypes, os, subprocess, sys, time
 def count_backup_files(dest_dir):
     n = 0
     for root, dirs, files in os.walk(dest_dir):
-        dirs[:] = [d for d in dirs if d != ".atbu"]
+        dirs[:] = [d for d in dirs if d not in (".atbu", ".oakchet")]
         n += sum(1 for f in files if f.endswith((".atbak", ".atbake")))
     return n
 
@@ -144,13 +144,13 @@ def test_backup_ctrl_c_records_backed_up_files(tmp_path: Path):
     backup_objects = {
         p.name
         for p in dest_dir.rglob("*")
-        if p.is_file() and ".atbu" not in p.parts and p.suffix in (".atbak", ".atbake")
+        if p.is_file() and ".oakchet" not in p.parts and p.suffix in (".atbak", ".atbake")
     }
     assert 10 <= len(backup_objects) < num_files
 
     # Every backup file written to the destination is recorded in both the
     # primary (home) and secondary (destination) backup history databases.
-    primary_db = home_dir / ".atbu" / "atbu-backup-info" / "test-dest-ctrl-c.atbuinf"
-    secondary_db = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest-ctrl-c.atbuinf"
+    primary_db = home_dir / ".oakchet" / "backup" / "history" / "test-dest-ctrl-c.atbuinf"
+    secondary_db = dest_dir / ".oakchet" / "backup" / "history" / "test-dest-ctrl-c.atbuinf"
     assert _get_recorded_object_names(primary_db) == backup_objects
     assert _get_recorded_object_names(secondary_db) == backup_objects

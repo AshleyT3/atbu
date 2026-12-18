@@ -79,6 +79,60 @@ def set_automated_testing_mode(enabled: bool):
 def get_automated_testing_mode():
     return _AUTOMATED_TESTING_MODE
 
+
+@dataclass(frozen=True)
+class ConfigDirLayout:
+    """The config folder of a root (the home directory or a filesystem
+    destination) and the names used in it.
+    """
+    config_dir: Path
+    config_file_name: str
+    stgdef_config_file_name_prefix: str
+    backup_info_subdir: str
+
+    @property
+    def config_file_path(self) -> Path:
+        return self.config_dir / self.config_file_name
+
+    @property
+    def backup_info_dir(self) -> Path:
+        return self.config_dir / self.backup_info_subdir
+
+
+def get_config_dir_layout(root: Union[str, Path]) -> ConfigDirLayout:
+    """Get the config folder layout of a root. A root with the older .atbu
+    folder keeps using it, with the older names in it. Any other root uses
+    the current layout. A root with both folders is refused, so the two are
+    never mixed and nothing is moved.
+
+    Raises:
+        InvalidConfiguration: Both config folders exist in the root.
+    """
+    root = Path(root)
+    old_dir = root / ATBU_DEFAULT_CONFIG_DIR_NAME
+    current_dir = root.joinpath(*CONFIG_DIR_PARTS_CURRENT)
+    if old_dir.exists():
+        if current_dir.exists():
+            raise InvalidConfiguration(
+                f"Two {PRODUCT_NAME} configuration folders exist: {old_dir} "
+                f"(older layout) and {current_dir}. Only one can be used. Keep the "
+                f"one that holds your configuration and backup history, and move "
+                f"the other one out of {root}."
+            )
+        return ConfigDirLayout(
+            config_dir=old_dir,
+            config_file_name=ATBU_USER_DEFAULT_CONFIG_FILE_NAME,
+            stgdef_config_file_name_prefix=ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX,
+            backup_info_subdir=ATBU_DEFAULT_BACKUP_INFO_SUBDIR,
+        )
+    return ConfigDirLayout(
+        config_dir=current_dir,
+        config_file_name=USER_DEFAULT_CONFIG_FILE_NAME_CURRENT,
+        stgdef_config_file_name_prefix=STGDEF_CONFIG_FILE_NAME_PREFIX_CURRENT,
+        backup_info_subdir=BACKUP_INFO_SUBDIR_CURRENT,
+    )
+
+
 def update_config_list_to_dict(items: list):
     """Given the path/name and value pairs in the items list, build a dict
     with all config values represented by items.
@@ -295,8 +349,9 @@ class AtbuConfig(AtbuConfigNode):
     ) -> tuple[object, str, dict]:  # object is AtbuConfig
         # A relative location is made absolute using the current working directory.
         storage_location_path = Path(os.path.abspath(storage_location_path))
-        storage_atbu_dir: Path = storage_location_path / ATBU_DEFAULT_CONFIG_DIR_NAME
-        storage_atbu_cfg_path: Path = storage_atbu_dir / ATBU_USER_DEFAULT_CONFIG_FILE_NAME
+        storage_atbu_cfg_path: Path = get_config_dir_layout(
+            storage_location_path
+        ).config_file_path
         if not storage_atbu_cfg_path.is_file():
             user_says_ok_to_create = "y"
             if prompt_to_create:
@@ -314,7 +369,7 @@ configuration, you can choose to have one created for you.
                 )
             if not create_if_not_exist or user_says_ok_to_create != "y":
                 raise ConfigFileNotFoundError(
-                    f"Cannot find the .atbu configuration file: {str(storage_atbu_cfg_path)}"
+                    f"Cannot find the configuration file: {str(storage_atbu_cfg_path)}"
                 )
         storage_atbu_cfg: AtbuConfig = AtbuConfig(path=storage_atbu_cfg_path)
         storage_atbu_cfg.load_config_file(create_if_not_exist=create_if_not_exist)
@@ -480,12 +535,17 @@ configuration, you can choose to have one created for you.
         return self._get_top_section(CONFIG_SECTION_STORAGE_DEFINITIONS)
 
     @staticmethod
+    def get_user_config_dir_layout() -> ConfigDirLayout:
+        return get_config_dir_layout(Path.home())
+
+    @staticmethod
     def get_user_default_config_dir() -> Path:
-        return Path.home() / ATBU_DEFAULT_CONFIG_DIR_NAME
+        return AtbuConfig.get_user_config_dir_layout().config_dir
 
     @staticmethod
     def get_user_storage_def_config_file_name(storage_def_name: str) -> str:
-        return f"{ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX}{storage_def_name}.json"
+        prefix = AtbuConfig.get_user_config_dir_layout().stgdef_config_file_name_prefix
+        return f"{prefix}{storage_def_name}.json"
 
     @staticmethod
     def get_storage_def_config_file_path_override(
@@ -520,7 +580,7 @@ configuration, you can choose to have one created for you.
         Returns:
             Path: The default backup information directory.
         """
-        bid = AtbuConfig.get_user_default_config_dir() / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
+        bid = AtbuConfig.get_user_config_dir_layout().backup_info_dir
         if bid.is_file():
             raise InvalidConfiguration(
                 f"Expecting a directory but observed the default backup info directory is a file: ",
@@ -528,21 +588,6 @@ configuration, you can choose to have one created for you.
             )
         bid.mkdir(parents=True, exist_ok=True)
         return bid
-
-    def get_config_backup_info_dir(self) -> Path:
-        """Get the configuration file's backup information directory. The configuration
-        backup information directory is the ./backup-info-dir subordinate to the storage
-        definition configuration file. This directory may or may not be in the default
-        HOME ATBU configuration directory.
-
-        Returns:
-            Path: The config backup information directory.
-        """
-        return self._path.parent / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
-
-    re_extract_storage_def_name = re.compile(
-        rf".*\{os.sep}{ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX}([^\s\.]+).json"
-    )
 
     @dataclass
     class StorageDefConfigPathInfo:
@@ -553,14 +598,16 @@ configuration, you can choose to have one created for you.
     def get_user_storage_def_config_path_info(
         glob_pattern="*"
     ) -> list[StorageDefConfigPathInfo]:
-        glob_pattern = (
-            AtbuConfig.get_user_default_config_dir() /
-            f"{ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX}{str(glob_pattern)}.json"
+        layout = AtbuConfig.get_user_config_dir_layout()
+        prefix = layout.stgdef_config_file_name_prefix
+        glob_pattern = layout.config_dir / f"{prefix}{str(glob_pattern)}.json"
+        re_extract_storage_def_name = re.compile(
+            rf".*{re.escape(os.sep)}{re.escape(prefix)}([^\s\.]+).json"
         )
         remaining_overrides = copy.deepcopy(_STORAGE_DEFINITION_CONFIG_OVERRIDES)
         cpi_list: list[AtbuConfig.StorageDefConfigPathInfo] = []
         for config_file_path in glob.glob(pathname=str(glob_pattern)):
-            m = AtbuConfig.re_extract_storage_def_name.match(config_file_path)
+            m = re_extract_storage_def_name.match(config_file_path)
             if m is None:
                 raise InvalidStateError(
                     f"Cannot extract storage def name from config path: {config_file_path}"
@@ -612,11 +659,14 @@ configuration, you can choose to have one created for you.
             )
         return Path(self.get_storage_container())
 
+    def get_filesystem_storage_def_config_dir_layout(self) -> ConfigDirLayout:
+        return get_config_dir_layout(self.get_filesystem_storage_def_root_dir())
+
     def get_filesystem_storage_def_config_dir(self) -> Path:
-        return self.get_filesystem_storage_def_root_dir() / ATBU_DEFAULT_CONFIG_DIR_NAME
+        return self.get_filesystem_storage_def_config_dir_layout().config_dir
 
     def get_filesystem_storage_def_backup_info_dir(self) -> Path:
-        return self.get_filesystem_storage_def_config_dir() / ATBU_DEFAULT_BACKUP_INFO_SUBDIR
+        return self.get_filesystem_storage_def_config_dir_layout().backup_info_dir
 
     @staticmethod
     def _has_replacement_root(path: Path):
@@ -831,7 +881,7 @@ configuration, you can choose to have one created for you.
         if not cfg_no_default_bid:
             # Original and still the current default behavior, if not overridden using the
             # CONFIG_VALUE_NAME_NO_DEFAULT_BACKUP_INFO_DIR setting, is for the user's HOME
-            # .atbu/backup-info-dir to be the primary backup info dir.
+            # config folder's backup info dir to be the primary backup info dir.
             # (get_default_backup_info_dir creates the directory, so it is only called here.)
             default_bid = AtbuConfig.get_default_backup_info_dir().resolve()
             cfg_bids_resolved.insert(0, default_bid)

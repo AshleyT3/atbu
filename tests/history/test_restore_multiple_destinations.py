@@ -108,7 +108,7 @@ def test_backup_information_file_with_another_name_is_refused(tmp_path: Path):
     renamed_info_dir.mkdir()
     renamed_info_path = renamed_info_dir / "test-dest-new-name.atbuinf"
     shutil.copy2(
-        dest_dir / ".atbu" / "atbu-backup-info" / "test-dest-original-name.atbuinf",
+        dest_dir / ".oakchet" / "backup" / "history" / "test-dest-original-name.atbuinf",
         renamed_info_path,
     )
 

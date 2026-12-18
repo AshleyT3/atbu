@@ -19,11 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from oakchet_backup.backup.constants import (
-    ATBU_DEFAULT_CONFIG_DIR_NAME,
-    ATBU_USER_DEFAULT_CONFIG_FILE_NAME,
-    CONFIG_VALUE_NAME_CONTAINER,
-)
+from oakchet_backup.backup.constants import CONFIG_VALUE_NAME_CONTAINER
 from oakchet_backup.backup.config import (
     AtbuConfig,
     is_existing_filesystem_storage_path,
@@ -49,7 +45,7 @@ def test_relative_storage_location(
     )
     assert storage_def_name is None
     assert atbu_cfg.path == (
-        storage_dir / ATBU_DEFAULT_CONFIG_DIR_NAME / ATBU_USER_DEFAULT_CONFIG_FILE_NAME
+        storage_dir / ".oakchet" / "backup" / "config.json"
     )
     created_name, _ = atbu_cfg.create_filesystem_storage_def(
         storage_location_path=storage_dir,

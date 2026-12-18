@@ -83,7 +83,7 @@ def test_untracked_listed_and_moved_out(tmp_path: Path, backed_up_dest):
     backup_files_before = _get_backup_files(dest_dir)
     # As if a backup ended without saving its history: back up a new file,
     # then put back the history from before that backup.
-    history_path = dest_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
+    history_path = dest_dir / ".oakchet" / "backup" / "history" / "test-dest.atbuinf"
     saved_history = tmp_path / "saved-history.atbuinf"
     shutil.copy2(history_path, saved_history)
     # Test data only.

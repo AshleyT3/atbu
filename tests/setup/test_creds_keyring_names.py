@@ -131,7 +131,7 @@ def test_import_lost_dest_config_key_to_dest_config(
     caplog.clear()
     # Another destination with the same name has a keyring entry.
     test_credential_store[ENC_KEYRING_ENTRY] = CredentialByteArray(b"test-other-entry")
-    (dest_dir / ".atbu" / "atbu-config.json").unlink()
+    (dest_dir / ".oakchet" / "backup" / "config.json").unlink()
 
     # 'y' to create the destination's configuration. Nothing is overwritten,
     # so there is no other question.
@@ -196,7 +196,7 @@ def test_import_existing_dest_overwrite(
         tmp_path, monkeypatch, is_keyring=is_keyring
     )
     # Recreate the destination with a new key, so the import is observable.
-    shutil.rmtree(dest_dir / ".atbu")
+    shutil.rmtree(dest_dir / ".oakchet")
     test_credential_store.clear()
     get_local_filesystem_backup_with_wizard(
         storage_location_path=dest_dir, is_keyring=is_keyring

@@ -73,7 +73,7 @@ def fixture_backed_up_dest(tmp_path: Path):
         ["backup", str(source_dir), str(dest_dir), "--incremental", "--no-hints"]
     )
     assert returncode == 0, output
-    shutil.rmtree(dest_dir / ".atbu" / "atbu-backup-info")
+    shutil.rmtree(dest_dir / ".oakchet" / "backup" / "history")
     shutil.rmtree(dest_dir / "zz")
     return source_dir, dest_dir, run_atbu
 
@@ -242,7 +242,7 @@ def test_rebuild_history_no_encryption(tmp_path: Path):
         ["backup", str(source_dir), str(dest_dir), "--full", "--no-encryption", "--no-hints"]
     )
     assert returncode == 0, output
-    shutil.rmtree(dest_dir / ".atbu" / "atbu-backup-info")
+    shutil.rmtree(dest_dir / ".oakchet" / "backup" / "history")
     backup_files = sorted(dest_dir.rglob("*.atbak"))
     assert len(backup_files) == 1
     backup_files[0].rename(dest_dir / backup_files[0].name)
@@ -274,4 +274,4 @@ def test_rebuild_history_refuses_config_of_another_folder(tmp_path: Path, backed
     assert "The configuration belongs to another destination folder." in output, output
     # The destination the configuration belongs to is untouched.
     assert _get_backup_files(dest_dir) == backup_files
-    assert not (dest_dir / ".atbu" / "atbu-backup-info").exists()
+    assert not (dest_dir / ".oakchet" / "backup" / "history").exists()

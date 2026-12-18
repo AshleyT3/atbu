@@ -72,7 +72,7 @@ def test_recover_ignores_objects_named_like_the_destination(tmp_path: Path):
     assert len(backed_up_objects) == 1
     (dest_dir / "te").mkdir()
     shutil.copy2(backed_up_objects[0], dest_dir / "te" / "test-dest-0000.atbake")
-    backup_info_dir = dest_dir / ".atbu" / "atbu-backup-info"
+    backup_info_dir = dest_dir / ".oakchet" / "backup" / "history"
     files_before = sorted(p.name for p in backup_info_dir.iterdir())
 
     returncode, output = _run_atbu(env, ["recover", str(dest_dir), "--no-prompt"])
@@ -193,12 +193,12 @@ def test_recover_under_new_name_then_backup(tmp_path: Path):
     assert returncode == 0, output
     # Stand in for importing the storage definition under a new name: rename it
     # in the destination's configuration. The local backup information is lost.
-    config_path = dest_dir / ".atbu" / "atbu-config.json"
+    config_path = dest_dir / ".oakchet" / "backup" / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     storage_defs = config["storage-definitions"]
     storage_defs["test-dest-new-name"] = storage_defs.pop("test-dest")
     config_path.write_text(json.dumps(config, indent=4), encoding="utf-8")
-    backup_info_dir = dest_dir / ".atbu" / "atbu-backup-info"
+    backup_info_dir = dest_dir / ".oakchet" / "backup" / "history"
     shutil.rmtree(backup_info_dir)
 
     returncode, output = _run_atbu(env, ["recover", str(dest_dir), "--no-prompt"])
