@@ -41,7 +41,7 @@ from atbu.common.util_helpers import (
 )
 from atbu.common.process_file_lock import ProcessFileLock
 
-from atbu.tools.backup.config_migration_helpers import (
+from oakchet_backup.backup.config_migration_helpers import (
     upgrade_storage_definitions_from_001_to_002,
 )
 

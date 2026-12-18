@@ -23,23 +23,23 @@ import re
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import cloud_setup, cloud_setup_gcs, creds_cmdline
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup import cloud_setup, cloud_setup_gcs, creds_cmdline
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CONFIG_INTERFACE_TYPE_GOOGLE,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_KEY,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_PROJECT,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET,
     ENV_GCS_OAUTH_CLIENT_FILE,
 )
-from atbu.tools.backup.cloud_setup import (
+from oakchet_backup.backup.cloud_setup import (
     CLOUD_PROPAGATION_RETRY_SECONDS,
     CLOUD_PROPAGATION_TIMEOUT_SECONDS,
     CloudSetupResult,
     run_cloud_setup,
     save_cloud_storage_def,
 )
-from atbu.tools.backup.cloud_setup_gcs import (
+from oakchet_backup.backup.cloud_setup_gcs import (
     GCS_REQUIRED_SCOPES,
     GCS_SERVICE_ACCOUNT_ROLES,
     GCS_SIGN_IN_SCOPES,

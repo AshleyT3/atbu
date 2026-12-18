@@ -16,8 +16,8 @@ r"""Restore/verify progress line tests."""
 from concurrent.futures import Future
 import logging
 
-import atbu.tools.backup.backup_core as backup_core
-from atbu.tools.backup.backup_core import FileOperationProgress
+import oakchet_backup.backup.backup_core as backup_core
+from oakchet_backup.backup.backup_core import FileOperationProgress
 
 
 def test_file_operation_progress(monkeypatch, caplog):

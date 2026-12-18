@@ -19,7 +19,7 @@ items, but code must keep reading these.
 
 import pytest
 
-from atbu.tools.backup import backup_constants, cloud_setup_existing, constants
+from oakchet_backup.backup import backup_constants, cloud_setup_existing, constants
 
 
 @pytest.mark.parametrize(

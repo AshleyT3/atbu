@@ -20,13 +20,13 @@ import re
 
 import pytest
 
-from atbu.tools.backup import cloud_setup, creds_cmdline
-from atbu.tools.backup.cloud_guide import BUCKET_PLACEHOLDER, guide_lines
-from atbu.tools.backup.cloud_setup_aws import user_policy_document
-from atbu.tools.backup.cloud_setup_azure import AZURE_SAS_POLICY_PERMISSIONS
-from atbu.tools.backup.cloud_setup_gcs import GCS_SERVICE_ACCOUNT_ROLES
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup import cloud_setup, creds_cmdline
+from oakchet_backup.backup.cloud_guide import BUCKET_PLACEHOLDER, guide_lines
+from oakchet_backup.backup.cloud_setup_aws import user_policy_document
+from oakchet_backup.backup.cloud_setup_azure import AZURE_SAS_POLICY_PERMISSIONS
+from oakchet_backup.backup.cloud_setup_gcs import GCS_SERVICE_ACCOUNT_ROLES
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CLOUD_PROVIDER_AZURE,
     CLOUD_PROVIDER_GCS,

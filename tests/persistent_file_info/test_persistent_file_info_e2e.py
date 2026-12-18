@@ -46,19 +46,19 @@ from pytest import (
 )
 
 from atbu.common.util_helpers import is_platform_path_case_sensitive
-from atbu.tools.backup.global_hasher import GlobalHasherDefinitions
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.global_hasher import GlobalHasherDefinitions
+from oakchet_backup.backup.constants import (
     ATBU_PERSIST_TYPE_PER_BOTH,
     ATBU_PERSIST_TYPE_PER_DIR,
     ATBU_PERSIST_TYPE_PER_FILE,
     ATBU_PERSISTENT_INFO_DB_EXTENSION,
 )
-from atbu.tools.persisted_info.file_info import (
+from oakchet_backup.persisted_info.file_info import (
     ATBU_PERSISTENT_INFO_EXTENSION,
     FileInformation,
     FileInformationPersistent,
 )
-from atbu.tools.persisted_info.database import (
+from oakchet_backup.persisted_info.database import (
     FileInformationDatabaseCollection,
 )
 

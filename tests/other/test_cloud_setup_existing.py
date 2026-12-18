@@ -22,9 +22,9 @@ import json
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import cloud_setup, cloud_setup_existing, creds_cmdline
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup import cloud_setup, cloud_setup_existing, creds_cmdline
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CLOUD_PROVIDER_AZURE,
     CLOUD_PROVIDER_GCS,
@@ -37,9 +37,9 @@ from atbu.tools.backup.constants import (
     CONFIG_VALUE_NAME_DRIVER_STORAGE_PROJECT,
     CONFIG_VALUE_NAME_DRIVER_STORAGE_REGION,
 )
-from atbu.tools.backup.credentials import CredentialByteArray
-from atbu.tools.backup.cloud_setup import CloudSetupResult
-from atbu.tools.backup.cloud_setup_existing import (
+from oakchet_backup.backup.credentials import CredentialByteArray
+from oakchet_backup.backup.cloud_setup import CloudSetupResult
+from oakchet_backup.backup.cloud_setup_existing import (
     ATBU_CREDENTIAL_FILE_VERSION,
     CREDENTIAL_CHECK_PREFIX,
     ExistingCredential,
@@ -52,8 +52,8 @@ from atbu.tools.backup.cloud_setup_existing import (
     parse_azure_sas,
     read_credential_file,
 )
-from atbu.tools.backup.storage_interface.azure import AzureStorageInterface
-from atbu.tools.backup.storage_interface.libcloud import LibCloudStorageInterface
+from oakchet_backup.backup.storage_interface.azure import AzureStorageInterface
+from oakchet_backup.backup.storage_interface.libcloud import LibCloudStorageInterface
 
 # Test data only.
 _STORAGE_DEF_NAME = "test_backup-01"
@@ -297,7 +297,7 @@ class _FakeStorageInterface:
 
 def test_check_lists_only_a_random_prefix(monkeypatch):
     # pylint: disable=import-outside-toplevel
-    from atbu.tools.backup.storage_interface import base
+    from oakchet_backup.backup.storage_interface import base
 
     container = _FakeContainer()
     storage_interface = _FakeStorageInterface(container)
@@ -329,7 +329,7 @@ def test_check_lists_only_a_random_prefix(monkeypatch):
 def _check_storage_def(result: CloudSetupResult) -> dict:
     """The storage definition check_credential builds, captured."""
     # pylint: disable=import-outside-toplevel
-    from atbu.tools.backup.storage_interface import base
+    from oakchet_backup.backup.storage_interface import base
 
     captured = {}
 

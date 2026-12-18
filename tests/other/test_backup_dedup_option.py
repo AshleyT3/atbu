@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-import atbu.tools.backup.backup_cmdline as backup_cmdline
-from atbu.tools.backup.command_line import create_argparse
+import oakchet_backup.backup.backup_cmdline as backup_cmdline
+from oakchet_backup.backup.command_line import create_argparse
 
 
 class _StubBackup:

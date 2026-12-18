@@ -23,9 +23,9 @@ import json
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import cloud_set_credential, cloud_setup, creds_cmdline
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup import cloud_set_credential, cloud_setup, creds_cmdline
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CLOUD_PROVIDER_AZURE,
     CLOUD_PROVIDER_GCS,
@@ -41,14 +41,14 @@ from atbu.tools.backup.constants import (
     CONFIG_VALUE_NAME_INTERFACE_TYPE,
     CONFIG_VALUE_NAME_PROVIDER,
 )
-from atbu.tools.backup.exception import CredentialRequestInvalidError
-from atbu.tools.backup.credentials import CredentialByteArray
-from atbu.tools.backup.cloud_set_credential import (
+from oakchet_backup.backup.exception import CredentialRequestInvalidError
+from oakchet_backup.backup.credentials import CredentialByteArray
+from oakchet_backup.backup.cloud_set_credential import (
     CredentialReplacement,
     mask_key,
     provider_of_storage_def,
 )
-from atbu.tools.backup.cloud_setup_existing import ATBU_CREDENTIAL_FILE_VERSION
+from oakchet_backup.backup.cloud_setup_existing import ATBU_CREDENTIAL_FILE_VERSION
 
 # Test data only.
 _STORAGE_DEF_NAME = "test-backup-01"

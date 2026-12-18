@@ -22,7 +22,7 @@ import signal
 
 import pytest
 
-from atbu.tools.backup.backup_core import CtrlCStopRequest
+from oakchet_backup.backup.backup_core import CtrlCStopRequest
 
 
 @pytest.mark.parametrize(

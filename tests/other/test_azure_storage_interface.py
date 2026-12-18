@@ -25,8 +25,8 @@ from azure.core.pipeline.transport import HttpTransport
 # Not public, used to create a response without the network.
 from azure.core.rest._http_response_impl import HttpResponseImpl
 
-import atbu.tools.backup.storage_interface.azure as azure_interface
-from atbu.tools.backup.constants import (
+import oakchet_backup.backup.storage_interface.azure as azure_interface
+from oakchet_backup.backup.constants import (
     CONFIG_PASSWORD_KIND_ACTUAL,
     CONFIG_PASSWORD_TYPE,
     CONFIG_SECTION_DRIVER,

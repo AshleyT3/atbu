@@ -18,14 +18,14 @@ from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 
-from atbu.tools.backup.backup_constants import BACKUP_OPERATION_NAME_BACKUP
-from atbu.tools.backup.backup_core import (
+from oakchet_backup.backup.backup_constants import BACKUP_OPERATION_NAME_BACKUP
+from oakchet_backup.backup.backup_core import (
     Backup,
     BackupAnomaly,
     BackupPipelineWorkItem,
     file_operation_future_result,
 )
-from atbu.tools.backup.backup_dao import BackupFileInformation
+from oakchet_backup.backup.backup_dao import BackupFileInformation
 
 
 def test_work_item_exception_fails_successful_file_info(tmp_path: Path):

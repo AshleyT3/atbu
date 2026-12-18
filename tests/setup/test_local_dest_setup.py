@@ -24,21 +24,21 @@ import subprocess
 
 import pytest
 
-import atbu.tools.backup.backup_cmdline as backup_cmdline
-import atbu.tools.backup.credentials as credentials
-import atbu.tools.backup.creds_cmdline as creds_cmdline
-from atbu.tools.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.config import AtbuConfig
-from atbu.tools.backup.constants import (
+import oakchet_backup.backup.backup_cmdline as backup_cmdline
+import oakchet_backup.backup.credentials as credentials
+import oakchet_backup.backup.creds_cmdline as creds_cmdline
+from oakchet_backup.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.config import AtbuConfig
+from oakchet_backup.backup.constants import (
     CONFIG_KEY_VALUE_KEYRING_INDIRECTION,
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
     CONFIG_PASSWORD_TYPE,
     CONFIG_SECTION_ENCRYPTION,
     CONFIG_VALUE_NAME_ENCRYPTION_KEY,
 )
-from atbu.tools.backup.credentials import CredentialByteArray, CredentialStoreProvider
-from atbu.tools.backup.exception import (
+from oakchet_backup.backup.credentials import CredentialByteArray, CredentialStoreProvider
+from oakchet_backup.backup.exception import (
     CredentialNotFoundError,
     InvalidCommandLineArgument,
     PasswordAuthenticationFailure,

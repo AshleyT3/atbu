@@ -37,10 +37,10 @@ from pytest import (
 )
 import pytest
 
-from atbu.tools.backup.config import (
+from oakchet_backup.backup.config import (
     AtbuConfig,
 )
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     ATBU_CONFIG_FILE_VERSION_STRING_CURRENT,
     CONFIG_PASSWORD_KIND_ACTUAL,
     CONFIG_PASSWORD_TYPE,
@@ -53,17 +53,17 @@ from atbu.tools.backup.constants import (
     CONFIG_VALUE_NAME_PROVIDER,
     CONFIG_VALUE_NAME_STORAGE_DEF_UNIQUE_ID,
 )
-from atbu.tools.backup.credentials import (
+from oakchet_backup.backup.credentials import (
     CredentialAesKey,
     CredentialByteArray,
 )
-import atbu.tools.backup.credentials as credentials
-from atbu.tools.backup.config_migration_helpers import (
+import oakchet_backup.backup.credentials as credentials
+from oakchet_backup.backup.config_migration_helpers import (
     Version_001,
     set_password_to_keyring_001,
 )
-import atbu.tools.backup.config_migration_helpers as config_migration_helpers
-from atbu.tools.backup.storage_def_credentials import StorageDefCredentialSet
+import oakchet_backup.backup.config_migration_helpers as config_migration_helpers
+from oakchet_backup.backup.storage_def_credentials import StorageDefCredentialSet
 
 Version001_storage_def_name1 = "my-cloud-backup-53fcc53f-a5a5-4939-a88a-e8ad1c95fb0e"
 

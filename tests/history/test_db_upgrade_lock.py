@@ -19,7 +19,7 @@ Windows (Errno 13, Permission denied) right after the upgrade.
 import sqlite3
 from pathlib import Path
 
-from atbu.tools.backup.db_api import DbAppApi, DbSchema
+from oakchet_backup.backup.db_api import DbAppApi, DbSchema
 
 
 def _make_history_at_0_04(path: Path):

@@ -50,7 +50,7 @@ from pytest import (
     ExitCode,
 )
 
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
     CONFIG_PASSWORD_KIND_FILENAME,
@@ -58,9 +58,9 @@ from atbu.tools.backup.constants import (
     CONFIG_VALUE_NAME_CONTAINER,
     CREDS_SUBCMD_CREATE_STORAGE_DEF,
 )
-from atbu.tools.backup.config import AtbuConfig
+from oakchet_backup.backup.config import AtbuConfig
 
-from atbu.tools.backup.storage_interface.base import StorageInterfaceFactory
+from oakchet_backup.backup.storage_interface.base import StorageInterfaceFactory
 
 # pylint: disable=unused-import
 from ..cloud_secrets import (

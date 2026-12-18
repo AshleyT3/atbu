@@ -22,9 +22,9 @@ import re
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup.constants import CONFIG_INTERFACE_TYPE_AZURE
-from atbu.tools.backup.cloud_setup import CloudSetupResult, run_cloud_setup
-from atbu.tools.backup.cloud_setup_azure import (
+from oakchet_backup.backup.constants import CONFIG_INTERFACE_TYPE_AZURE
+from oakchet_backup.backup.cloud_setup import CloudSetupResult, run_cloud_setup
+from oakchet_backup.backup.cloud_setup_azure import (
     AZURE_SAS_POLICY_PERMISSIONS,
     AzureCloudSetupProvider,
     AzureLocation,

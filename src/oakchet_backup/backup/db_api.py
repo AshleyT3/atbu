@@ -27,7 +27,7 @@ from time import perf_counter
 from typing import Any, Callable, Union
 from pathlib import Path
 
-from atbu.tools.backup.exception import (
+from oakchet_backup.backup.exception import (
     BackupDatabaseSchemaError,
     BackupInformationError,
 )

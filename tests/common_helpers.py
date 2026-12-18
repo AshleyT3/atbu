@@ -46,22 +46,22 @@ from libcloud.storage.drivers.azure_blobs import (
     AZURE_UPLOAD_CHUNK_SIZE,
 )
 
-from atbu.tools.backup.constants import ATBU_BACKUP_DRYRUN_SUCCESS_EXIT_CODE
-from atbu.tools.backup.credentials import CredentialAesKey
+from oakchet_backup.backup.constants import ATBU_BACKUP_DRYRUN_SUCCESS_EXIT_CODE
+from oakchet_backup.backup.credentials import CredentialAesKey
 
 # Even for local-only tests, include chunk sizes for
 # max-related potential edge cases.
-from atbu.tools.backup.storage_interface.base import (
+from oakchet_backup.backup.storage_interface.base import (
     DEFAULT_CHUNK_DOWNLOAD_SIZE,
     DEFAULT_CHUNK_UPLOAD_SIZE,
 )
 
-from atbu.tools.backup.config import AtbuConfig
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.config import AtbuConfig
+from oakchet_backup.backup.constants import (
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
     CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
 )
-from atbu.tools.backup.storage_def_credentials import StorageDefCredentialSet
+from oakchet_backup.backup.storage_def_credentials import StorageDefCredentialSet
 from atbu.common.exception import InvalidStateError  # pylint: disable=unused-import
 
 def copy2_pacifier_patch(src, dst, *args, **kwargs):

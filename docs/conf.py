@@ -16,7 +16,7 @@ import pathlib
 import subprocess
 
 our_dir = pathlib.Path(__file__).parent
-#sys.path.insert(0, (our_dir / "src/atbu/tools").resolve().as_posix())
+#sys.path.insert(0, (our_dir / "src/oakchet_backup").resolve().as_posix())
 
 static_subdir = our_dir / "_static"
 static_subdir.mkdir(exist_ok=True)
@@ -38,7 +38,7 @@ for tr in apidoc_to_remove:
 # Detect if we are running on read the docs
 is_running_on_rtd = os.environ.get('READTHEDOCS', '').lower() == 'true'
 if is_running_on_rtd:
-    cmd = "sphinx-apidoc -d 4 ../src/atbu -o apidocs/ --implicit-namespaces"
+    cmd = "sphinx-apidoc -d 4 ../src/oakchet_backup -o apidocs/ --implicit-namespaces"
     subprocess.call(cmd, shell=True)
 
 # -- Project information -----------------------------------------------------

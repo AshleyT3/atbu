@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 
 from atbu.common.exception import InvalidStateError
-import atbu.tools.backup.backup_selections as backup_selections
-from atbu.tools.backup.backup_selections import get_local_file_information
+import oakchet_backup.backup.backup_selections as backup_selections
+from oakchet_backup.backup.backup_selections import get_local_file_information
 
 
 def _create_source_files(source_dir: Path) -> tuple[str, str]:

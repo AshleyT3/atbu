@@ -15,7 +15,7 @@
 import setuptools
 
 atbu_constants = {}
-with open("./src/atbu/tools/backup/constants.py", encoding="utf-8") as fp:
+with open("./src/oakchet_backup/backup/constants.py", encoding="utf-8") as fp:
     # pylint: disable-next=exec-used
     exec(fp.read(), atbu_constants)
 
@@ -35,7 +35,7 @@ setuptools.setup(
         "efforts to manage file integrity, duplication, and bitrot detection."
     ),
     entry_points = {
-        'console_scripts': ['atbu=atbu.tools.backup.command_line:main']
+        'console_scripts': ['atbu=oakchet_backup.backup.command_line:main']
     },
     long_description="""
 ATBU Backup & Persistent File Information is a local/cloud backup/restore

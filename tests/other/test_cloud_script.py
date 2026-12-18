@@ -27,16 +27,16 @@ from datetime import datetime
 import pytest
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import creds_cmdline
-from atbu.tools.backup.cloud_script import (
+from oakchet_backup.backup import creds_cmdline
+from oakchet_backup.backup.cloud_script import (
     GCS_SERVICE_ACCOUNT_EMAIL_DOMAIN,
     credential_file_name,
     write_setup_script,
 )
-from atbu.tools.backup.cloud_setup_aws import user_policy_document
-from atbu.tools.backup.cloud_setup_existing import read_credential_file
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.cloud_setup_aws import user_policy_document
+from oakchet_backup.backup.cloud_setup_existing import read_credential_file
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CLOUD_PROVIDER_AZURE,
     CLOUD_PROVIDER_GCS,
@@ -362,7 +362,7 @@ def test_aws_script_stops_if_credential_file_exists(tmp_path):
 def test_aws_script_never_deletes():
     # Any 'aws ... delete-...' or 'rm' run by the script itself would be a bug;
     # the script only tells the user to delete the file after downloading it.
-    from atbu.tools.backup.cloud_script import aws_setup_script
+    from oakchet_backup.backup.cloud_script import aws_setup_script
 
     script = aws_setup_script(
         storage_def_name=_STORAGE_DEF_NAME,
@@ -533,7 +533,7 @@ def test_azure_script_stops_before_changing_existing_resources(tmp_path, kwargs,
 
 
 def test_azure_script_never_deletes():
-    from atbu.tools.backup.cloud_script import azure_setup_script
+    from oakchet_backup.backup.cloud_script import azure_setup_script
 
     script = azure_setup_script(
         storage_def_name=_STORAGE_DEF_NAME,
@@ -551,7 +551,7 @@ def test_azure_script_never_deletes():
 
 
 def test_script_closing_says_to_delete_the_files():
-    from atbu.tools.backup.cloud_script import aws_setup_script
+    from oakchet_backup.backup.cloud_script import aws_setup_script
 
     script = aws_setup_script(
         storage_def_name=_STORAGE_DEF_NAME,

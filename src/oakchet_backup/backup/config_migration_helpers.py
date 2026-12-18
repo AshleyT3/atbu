@@ -23,7 +23,7 @@ from atbu.common.util_helpers import (
 )
 
 # Import module to mock credentials.* once directly.
-import atbu.tools.backup.credentials as credentials
+import oakchet_backup.backup.credentials as credentials
 from .constants import (
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
     CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,

@@ -33,16 +33,16 @@ from pytest import (
     ExitCode,
 )
 import pytest
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     DEFAULT_AES_KEY_BIT_LENGTH,
     CONFIG_PASSWORD_KIND_ACTUAL,
 )
 
-from atbu.tools.backup.exception import (
+from oakchet_backup.backup.exception import (
     PasswordAuthenticationFailure,
     CredentialInvalid,
 )
-from atbu.tools.backup.credentials import (
+from oakchet_backup.backup.credentials import (
     CredentialByteArray,
     Credential,
     CredentialAesKey,

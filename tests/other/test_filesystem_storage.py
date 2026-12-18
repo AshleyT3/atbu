@@ -18,13 +18,13 @@ from pathlib import Path
 
 import pytest
 
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     ATBU_FILE_BACKUP_EXTENSION_ENCRYPTED,
     CONFIG_INTERFACE_TYPE_FILESYSTEM,
     CONFIG_VALUE_NAME_CONTAINER,
     CONFIG_VALUE_NAME_PROVIDER,
 )
-from atbu.tools.backup.storage_interface.filesystem import (
+from oakchet_backup.backup.storage_interface.filesystem import (
     FileSystemStorageInterface,
     get_filesystem_storage_path,
 )

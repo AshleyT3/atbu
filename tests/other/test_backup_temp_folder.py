@@ -25,7 +25,7 @@ import tempfile
 
 import pytest
 
-from atbu.tools.backup.verify import Verify
+from oakchet_backup.backup.verify import Verify
 
 
 def _run_atbu(env: dict, args: list) -> tuple[int, str]:

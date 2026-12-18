@@ -32,9 +32,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from atbu.common.exception import InvalidCommandLineArgument
-from atbu.tools.backup import cloud_setup, creds_cmdline
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup import cloud_setup, creds_cmdline
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.constants import (
     CLOUD_PROVIDER_AWS,
     CONFIG_INTERFACE_TYPE_LIBCLOUD,
     CONFIG_SECTION_DRIVER,
@@ -43,14 +43,14 @@ from atbu.tools.backup.constants import (
     CONFIG_VALUE_NAME_DRIVER_STORAGE_SECRET,
     CONFIG_VALUE_NAME_PROVIDER,
 )
-from atbu.tools.backup.cloud_setup import (
+from oakchet_backup.backup.cloud_setup import (
     CLOUD_PROPAGATION_RETRY_SECONDS,
     CLOUD_PROPAGATION_TIMEOUT_SECONDS,
     CloudSetupResult,
     run_cloud_setup,
     save_cloud_storage_def,
 )
-from atbu.tools.backup.cloud_setup_aws import (
+from oakchet_backup.backup.cloud_setup_aws import (
     AWS_CODE_VERIFIER_CHARACTERS,
     AWS_CODE_VERIFIER_LENGTH,
     AWS_SIGN_IN_REDIRECT_PATH,
@@ -69,7 +69,7 @@ from atbu.tools.backup.cloud_setup_aws import (
     validate_bucket_name,
     validate_user_name,
 )
-from atbu.tools.backup.storage_interface.libcloud import LibCloudStorageInterface
+from oakchet_backup.backup.storage_interface.libcloud import LibCloudStorageInterface
 
 # Test data only.
 _STORAGE_DEF_NAME = "test_backup-01"

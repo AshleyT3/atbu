@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from atbu.tools.backup.backup_selections import get_local_file_information
+from oakchet_backup.backup.backup_selections import get_local_file_information
 
 # Test data only.
 TEST_FILES = [

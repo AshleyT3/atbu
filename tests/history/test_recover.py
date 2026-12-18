@@ -27,12 +27,12 @@ import subprocess
 
 import pytest
 
-from atbu.tools.backup.backup_dao import (
+from oakchet_backup.backup.backup_dao import (
     BackupInformationDatabase,
     close_db_api,
     rename_backup_information,
 )
-from atbu.tools.backup.exception import BackupInformationError
+from oakchet_backup.backup.exception import BackupInformationError
 
 
 def _run_atbu(env: dict, args: list) -> tuple[int, str]:

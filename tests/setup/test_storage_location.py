@@ -19,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     ATBU_DEFAULT_CONFIG_DIR_NAME,
     ATBU_USER_DEFAULT_CONFIG_FILE_NAME,
     CONFIG_VALUE_NAME_CONTAINER,
 )
-from atbu.tools.backup.config import (
+from oakchet_backup.backup.config import (
     AtbuConfig,
     is_existing_filesystem_storage_path,
 )

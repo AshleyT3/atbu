@@ -26,20 +26,20 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from atbu.tools.backup import credentials
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.config import AtbuConfig
-from atbu.tools.backup.constants import *
-from atbu.tools.backup.credentials import (
+from oakchet_backup.backup import credentials
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.config import AtbuConfig
+from oakchet_backup.backup.constants import *
+from oakchet_backup.backup.credentials import (
     Credential,
     CredentialByteArray,
     CredentialNotFoundError,
     CredentialStoreProvider,
     DescribedCredential,
 )
-from atbu.tools.backup.exception import CredentialInvalid, CredentialRequestInvalidError
-from atbu.tools.backup.storage_def_credentials import StorageDefCredentialSet
-from atbu.tools.backup.storage_interface.google import GoogleStorageInterface
+from oakchet_backup.backup.exception import CredentialInvalid, CredentialRequestInvalidError
+from oakchet_backup.backup.storage_def_credentials import StorageDefCredentialSet
+from oakchet_backup.backup.storage_interface.google import GoogleStorageInterface
 
 # The Windows keyring's limit per secret, in characters (tested with python
 # keyring: 1281 fails with "The stub received bad data").

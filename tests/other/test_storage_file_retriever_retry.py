@@ -24,14 +24,14 @@ import subprocess
 
 import pytest
 
-from atbu.tools.backup.backup_core import StorageDefinition, StorageFileRetriever
-from atbu.tools.backup.backup_dao import BackupFileInformation, close_db_api
-from atbu.tools.backup.backup_selections import (
+from oakchet_backup.backup.backup_core import StorageDefinition, StorageFileRetriever
+from oakchet_backup.backup.backup_dao import BackupFileInformation, close_db_api
+from oakchet_backup.backup.backup_selections import (
     get_all_specific_backup_file_info,
     user_specifiers_to_selections,
 )
-from atbu.tools.backup.restore import RestoreFile
-from atbu.tools.backup.verify import VerifyFile
+from oakchet_backup.backup.restore import RestoreFile
+from oakchet_backup.backup.verify import VerifyFile
 
 from ..setup.test_local_dest_setup import _isolate_home
 

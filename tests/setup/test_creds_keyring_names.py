@@ -22,18 +22,18 @@ import shutil
 
 import pytest
 
-from atbu.tools.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
-from atbu.tools.backup.command_line import create_argparse
-from atbu.tools.backup.config import AtbuConfig
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.backup_cmdline import get_local_filesystem_backup_with_wizard
+from oakchet_backup.backup.command_line import create_argparse
+from oakchet_backup.backup.config import AtbuConfig
+from oakchet_backup.backup.constants import (
     CONFIG_KEY_VALUE_KEYRING_INDIRECTION,
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
     CONFIG_KEYRING_USERNAME_STORAGE_PASSWORD,
     CONFIG_VALUE_NAME_ENCRYPTION_KEY,
 )
-from atbu.tools.backup.credentials import CredentialByteArray
-from atbu.tools.backup.creds_cmdline import handle_create_storage_definition
-from atbu.tools.backup.exception import StorageDefinitionAlreadyExists
+from oakchet_backup.backup.credentials import CredentialByteArray
+from oakchet_backup.backup.creds_cmdline import handle_create_storage_definition
+from oakchet_backup.backup.exception import StorageDefinitionAlreadyExists
 
 from .test_local_dest_setup import (  # pylint: disable=unused-import
     TEST_PASSWORD,

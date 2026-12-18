@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from atbu.tools.backup.backup_dao import BackupInformationDatabase, close_db_api
-from atbu.tools.backup.exception import BackupInformationError
+from oakchet_backup.backup.backup_dao import BackupInformationDatabase, close_db_api
+from oakchet_backup.backup.exception import BackupInformationError
 
 
 def test_json_backup_information_is_refused(tmp_path: Path):

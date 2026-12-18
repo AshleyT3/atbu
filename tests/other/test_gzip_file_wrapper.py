@@ -19,7 +19,7 @@ import logging
 
 import pytest
 
-import atbu.tools.backup.backup_core as backup_core
+import oakchet_backup.backup.backup_core as backup_core
 
 
 @pytest.mark.parametrize("is_very_verbose", [False, True])

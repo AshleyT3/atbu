@@ -35,7 +35,7 @@ from pytest import (
     ExitCode,
 )
 import pytest
-from atbu.tools.backup.constants import (
+from oakchet_backup.backup.constants import (
     CONFIG_INTERFACE_TYPE_LIBCLOUD,
     CONFIG_KEY_VALUE_KEYRING_INDIRECTION,
     CONFIG_KEYRING_USERNAME_BACKUP_ENCRYPTION,
@@ -49,14 +49,14 @@ from atbu.tools.backup.constants import (
     CRED_SECRET_KIND_STORAGE,
 )
 
-from atbu.tools.backup.credentials import (
+from oakchet_backup.backup.credentials import (
     CredentialByteArray,
     Credential,
     CredentialAesKey,
     DescribedCredential,
 )
-from atbu.tools.backup.config import AtbuConfig
-from atbu.tools.backup.storage_def_credentials import StorageDefCredentialSet
+from oakchet_backup.backup.config import AtbuConfig
+from oakchet_backup.backup.storage_def_credentials import StorageDefCredentialSet
 
 LOGGER = logging.getLogger(__name__)
 
