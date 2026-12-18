@@ -36,14 +36,9 @@ from atbu.common.util_helpers import (
     pathlib_splitdrive,
     deep_union_dicts,
     prompt_YN,
-    create_numbered_backup_of_file,
     get_trash_bin_name,
 )
 from atbu.common.process_file_lock import ProcessFileLock
-
-from oakchet_backup.backup.config_migration_helpers import (
-    upgrade_storage_definitions_from_001_to_002,
-)
 
 from .constants import *
 from .exception import *
@@ -236,8 +231,6 @@ class AtbuConfig(AtbuConfigNode):
         CONFIG_SECTION_STORAGE_DEFINITIONS: {},
     }
 
-    always_migrate: bool = False
-
     def __init__(self, path: Union[str, Path], cfg: dict = None):
         super().__init__(cfg=cfg)
         self._path = convert_to_pathlib_path(path)
@@ -257,28 +250,12 @@ class AtbuConfig(AtbuConfigNode):
         return atbu_cfg
 
     @staticmethod
-    def _check_upgrade_default_config() -> None:
-        """Trigger upgrade by loading the default <HOME>/<USER>/... configuration.
-        This is not used after the <HOME>/<UESR> configuration is upgraded/removed
-        and split into individual configuration files.
-        """
-        default_config_path = AtbuConfig.get_user_default_config_file_path()
-        if not default_config_path.is_file():
-            return
-        cfg = AtbuConfig(path=AtbuConfig.get_user_default_config_file_path())
-        cfg.load_config_file(create_if_not_exist=False)
-        # Upgrade successful, default config is now seperate per-storage-def config
-        # files. Delete default configuration which is no longer needed.
-        cfg.delete_config_file()
-
-    @staticmethod
     def access_cloud_storage_config(
         storage_def_name: str,
         must_exist: bool = False,
         create_if_not_exist: bool = False,
         storage_def_dict_not_exist_ok: bool = False,
     ) -> tuple[object, str, dict]:
-        AtbuConfig._check_upgrade_default_config()
         config_path = AtbuConfig.get_user_storage_def_config_file_path(
             storage_def_name=storage_def_name,
         )
@@ -406,22 +383,6 @@ configuration, you can choose to have one created for you.
         self._cfg = AtbuConfig.create_starting_config()
         self.save_config_file()
 
-    def create_config_file_numbered_backup(self):
-        backup_path = create_numbered_backup_of_file(
-            path=self.path,
-            not_exist_ok=True,
-        )
-        if backup_path is None:
-            if self.path.is_file():
-                raise AtbuException(f"Unable to backup config file: {str(self.path)}")
-            logging.warning(
-                f"The config file does not exist so was not backed up: {str(self.path)}"
-            )
-            return
-        logging.info(
-            f"The config file was backed up: {str(self.path)} -> to -> {str(backup_path)}"
-        )
-
     def delete_config_file(self):
         bin_name = get_trash_bin_name()
         if self._path.is_file():
@@ -476,169 +437,16 @@ configuration, you can choose to have one created for you.
             logging.error(f"The config name is invalid: {self._path}")
             raise InvalidConfigurationFile(f"The config name is invalid: {self._path}")
         version_str = cfg.get(CONFIG_VALUE_NAME_VERSION)
-        if version_str not in [
-            ATBU_CONFIG_FILE_VERSION_STRING_0_01,
-            ATBU_CONFIG_FILE_VERSION_STRING_0_02,
-            ATBU_CONFIG_FILE_VERSION_STRING_CURRENT
-        ]:
-            logging.error(
-                f"The config version '{version_str}' is invalid: {self._path}"
+        if version_str != ATBU_CONFIG_FILE_VERSION_STRING_CURRENT:
+            message = (
+                f"The config version '{version_str}' is invalid: {self._path}. "
+                f"Only version {ATBU_CONFIG_FILE_VERSION_STRING_CURRENT} is supported. "
+                f"A configuration from 2022 with an earlier version can be "
+                f"upgraded with atbu-pkg 0.0.50 or earlier."
             )
-            raise InvalidConfigurationFile(
-                f"The config version '{version_str}' is invalid: {self._path}"
-            )
-        if version_str == ATBU_CONFIG_FILE_VERSION_STRING_0_01:
-            self._upgrade_version_001_to_002(cfg=cfg)
-        version_str = cfg.get(CONFIG_VALUE_NAME_VERSION)
-        if version_str == ATBU_CONFIG_FILE_VERSION_STRING_0_02:
-            self._upgrade_version_002_to_003(cfg=cfg)
-        else:
-            self._cfg = cfg
-
-    def _upgrade_version_001_to_002(self, cfg: dict):
-        print(f"Configuration file: {self.path}")
-        print(
-            f"Current configuration file version: {cfg.get(CONFIG_VALUE_NAME_VERSION)}"
-        )
-        print(f"Required configuration file version: {ATBU_CONFIG_FILE_VERSION_STRING_CURRENT}")
-        if self.always_migrate:
-            a = "y"
-        else:
-            a = prompt_YN(
-                prompt_msg=(
-                    f"You must upgrade your configuration file from "
-                    f"{cfg.get(CONFIG_VALUE_NAME_VERSION)} to "
-                    f"{ATBU_CONFIG_FILE_VERSION_STRING_CURRENT} before proceeding."
-                ),
-                prompt_question=f"Proceed with configuration upgrade?",
-                default_enter_ans="n",
-            )
-            if a != "y":
-                raise InvalidConfigurationFile(
-                    f"The configuration was not upgraded. "
-                    f"You cannot use this version of the software with your current configuration. "
-                    f"Please use the proper version of software or upgrade your configuration files. "
-                    f"Ensure you have a backup of your configuration using the older software before upgrading."
-                )
-            # After accepting initial migration, accept all others.
-            # Example: The first prompt is usually to upgrade the global config
-            # file (i.e., c:\Users\SomeUser\.atbu\atbu-config.json). When performing
-            # an operation on a local file system backup, that local file system backup
-            # configuration should also be upgraded.
-            AtbuConfig.always_migrate = True
-        self.create_config_file_numbered_backup()
-        # Migrate from 0.01 to 0.02.
-        upgrade_storage_definitions_from_001_to_002(cfg=cfg)
-        # Success
-        cfg[CONFIG_VALUE_NAME_VERSION] = ATBU_CONFIG_FILE_VERSION_STRING_0_02
-        # Migration successful, save configuration file.
+            logging.error(message)
+            raise InvalidConfigurationFile(message)
         self._cfg = cfg
-        self.save_config_file()
-
-    def _upgrade_version_002_to_003(self, cfg: dict):
-        print(f"Configuration file: {self.path}")
-        print(f"Current configuration file version: {cfg.get(CONFIG_VALUE_NAME_VERSION)}")
-        print(f"Required configuration file version: {ATBU_CONFIG_FILE_VERSION_STRING_0_03}")
-        if self.always_migrate:
-            a = "y"
-        else:
-            a = prompt_YN(
-                prompt_msg=(
-                    f"You must upgrade your configuration file from "
-                    f"{cfg.get(CONFIG_VALUE_NAME_VERSION)} to "
-                    f"{ATBU_CONFIG_FILE_VERSION_STRING_0_03} before proceeding."
-                ),
-                prompt_question=f"Proceed with configuration upgrade?",
-                default_enter_ans="n",
-            )
-            if a != "y":
-                raise InvalidConfigurationFile(
-                    f"The configuration was not upgraded. "
-                    f"You cannot use this version of the software with your current configuration. "
-                    f"Please use the proper version of software or upgrade your configuration "
-                    f"files. Ensure you have a backup of your configuration using the older "
-                    f"software before upgrading."
-                )
-            # After accepting initial migration, accept all others.
-            AtbuConfig.always_migrate = True
-        self.create_config_file_numbered_backup()
-        # Migrate from 0.02 to 0.03.
-
-        #
-        # From the configuration, extract individual storage definitions into their own
-        # configuration files.
-        #
-        cfg_dir = self._path.parent
-        storage_def_name: str
-        storage_def_dict: dict
-        storage_definitions = cfg[CONFIG_SECTION_STORAGE_DEFINITIONS]
-        is_filesystem = False
-        for storage_def_name, storage_def_dict in storage_definitions.items():
-            print(f"Processing storage definition: {storage_def_name}...")
-            interface_type = storage_def_dict.get(CONFIG_VALUE_NAME_INTERFACE_TYPE)
-            is_filesystem = False
-            if interface_type == CONFIG_INTERFACE_TYPE_FILESYSTEM:
-                is_filesystem = True
-            if is_filesystem:
-                # Overwrite same file.
-                new_cfg_path = self._path
-                if len(storage_definitions) != 1:
-                    raise InvalidConfiguration(
-                        f"Expecting file system config to only have a single storage definition: "
-                        f"len(storage_definitions)={len(storage_definitions)}"
-                    )
-            else:
-                # Make new separate file.
-                new_cfg_path = (
-                    cfg_dir / AtbuConfig.get_user_storage_def_config_file_name(
-                        storage_def_name=storage_def_name
-                    )
-                )
-            if new_cfg_path.is_file():
-                new_cfg_path_backup = create_numbered_backup_of_file(
-                    path=new_cfg_path,
-                    not_exist_ok=False,
-                )
-                print(f"Backed up: {str(new_cfg_path)} --> {str(new_cfg_path_backup)}")
-            if new_cfg_path.is_dir():
-                raise InvalidStateError(
-                    f"The new config path should not be a directory: {str(new_cfg_path)}"
-                )
-            new_cfg_dict = copy.deepcopy(cfg)
-            new_cfg_dict[CONFIG_VALUE_NAME_VERSION] = ATBU_CONFIG_FILE_VERSION_STRING_CURRENT
-            new_cfg_gen_sec = new_cfg_dict[CONFIG_SECTION_GENERAL]
-            if CONFIG_VALUE_NAME_BACKUP_INFO_DIR in new_cfg_gen_sec:
-                # For prior version, CONFIG_VALUE_NAME_BACKUP_INFO_DIR was a str.
-                # Going forward, CONFIG_VALUE_NAME_BACKUP_INFO_DIR is an array/list.
-                new_cfg_gen_sec[CONFIG_VALUE_NAME_BACKUP_INFO_DIR] = [
-                    new_cfg_gen_sec[CONFIG_VALUE_NAME_BACKUP_INFO_DIR]
-                ]
-            else:
-                new_cfg_gen_sec[CONFIG_VALUE_NAME_BACKUP_INFO_DIR] = []
-            new_storage_def_dict = copy.deepcopy(storage_def_dict)
-            if not new_storage_def_dict.get(CONFIG_VALUE_NAME_STORAGE_DEF_UNIQUE_ID):
-                new_storage_def_dict[
-                    CONFIG_VALUE_NAME_STORAGE_DEF_UNIQUE_ID
-                ] = AtbuConfig._get_new_unique_id()
-            new_cfg_dict[CONFIG_SECTION_STORAGE_DEFINITIONS] = {
-                storage_def_name: new_storage_def_dict,
-            }
-            new_cfg = AtbuConfig(
-                path=new_cfg_path,
-                cfg=new_cfg_dict,
-            )
-            print(f"Saving {storage_def_name}: {new_cfg.path}")
-            new_cfg.save_config_file()
-            if is_filesystem:
-                break
-        if is_filesystem:
-            # File system's update without changing the file name so self is
-            # the updated file system configuration. Simply reload self.
-            self.load_config_file()
-        else:
-            cfg[CONFIG_SECTION_STORAGE_DEFINITIONS] = {}
-            cfg[CONFIG_VALUE_NAME_VERSION] = ATBU_CONFIG_FILE_VERSION_STRING_0_03
-            self._cfg = cfg
 
     def get_general_section(self) -> dict:
         return self._get_top_section(CONFIG_SECTION_GENERAL)
@@ -670,10 +478,6 @@ configuration, you can choose to have one created for you.
     @staticmethod
     def get_user_default_config_dir() -> Path:
         return Path.home() / ATBU_DEFAULT_CONFIG_DIR_NAME
-
-    @staticmethod
-    def get_user_default_config_file_path() -> Path:
-        return AtbuConfig.get_user_default_config_dir() / ATBU_USER_DEFAULT_CONFIG_FILE_NAME
 
     @staticmethod
     def get_user_storage_def_config_file_name(storage_def_name: str) -> str:
@@ -745,7 +549,6 @@ configuration, you can choose to have one created for you.
     def get_user_storage_def_config_path_info(
         glob_pattern="*"
     ) -> list[StorageDefConfigPathInfo]:
-        AtbuConfig._check_upgrade_default_config()
         glob_pattern = (
             AtbuConfig.get_user_default_config_dir() /
             f"{ATBU_STGDEF_CONFIG_FILE_NAME_PREFIX}{str(glob_pattern)}.json"
@@ -777,7 +580,6 @@ configuration, you can choose to have one created for you.
 
     @staticmethod
     def get_user_storage_def_names(fnmatch_pattern="*") -> list[str]:
-        AtbuConfig._check_upgrade_default_config()
         return [
             cpi.storage_def_name
             for cpi in AtbuConfig.get_user_storage_def_config_path_info()
