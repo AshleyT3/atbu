@@ -380,7 +380,7 @@ def test_backup_restore_unprotected_key(tmp_path: Path):
     home_dir = tmp_path / "home"
     home_dir.mkdir()
     env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
 
     def change_source():
@@ -506,7 +506,7 @@ def test_backup_restore_no_encryption(tmp_path: Path):
     home_dir = tmp_path / "home"
     home_dir.mkdir()
     env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
 
     # No stdin: a new destination with --no-encryption asks no questions.
@@ -754,7 +754,7 @@ def test_backup_recreated_dest_with_home_history_refused(tmp_path: Path):
     home_dir = tmp_path / "home"
     home_dir.mkdir()
     env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
     home_history = home_dir / ".atbu" / "atbu-backup-info" / "test-dest.atbuinf"
 

@@ -712,9 +712,9 @@ def run_atbu(
     # Tests parse DEBUG lines from the console output, which needs
     # --console-loglevel DEBUG since --loglevel DEBUG is for the log file.
     if platform.system() == "Windows":
-        atbu_path = shutil.which("atbu.exe")
+        atbu_path = shutil.which("oakchet-backup.exe")
     else:
-        atbu_path = shutil.which("atbu")
+        atbu_path = shutil.which("oakchet-backup")
     assert atbu_path is not None
     if log_base_name is None:
         log_base_name = "main"

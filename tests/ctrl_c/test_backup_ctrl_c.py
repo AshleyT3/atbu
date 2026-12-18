@@ -97,7 +97,7 @@ def test_backup_ctrl_c_records_backed_up_files(tmp_path: Path):
     home_dir.mkdir()
     _create_test_data(source_dir, num_files=num_files, file_size=1024 * 1024)
 
-    atbu_path = shutil.which("atbu.exe")
+    atbu_path = shutil.which("oakchet-backup.exe")
     assert atbu_path is not None
     harness_path = tmp_path / "ctrl_c_harness.py"
     harness_path.write_text(_HARNESS_SCRIPT, encoding="utf-8")

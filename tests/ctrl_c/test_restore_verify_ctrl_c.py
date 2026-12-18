@@ -120,7 +120,7 @@ def backed_up(tmp_path_factory):
     # A name no other test uses, since setup refuses a name with a keyring entry.
     stdin_text = f"test-dest-restore-ctrl-c{os.linesep}n{os.linesep}"
 
-    atbu_path = shutil.which("atbu.exe")
+    atbu_path = shutil.which("oakchet-backup.exe")
     assert atbu_path is not None
     proc = subprocess.run(
         [atbu_path, "backup", str(source_dir), str(dest_dir), "--full", "--prompt"],

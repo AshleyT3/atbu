@@ -25,33 +25,39 @@ with open("./src/oakchet_backup/backup/constants.py", encoding="utf-8") as fp:
 #    long_description = fh.read()
 
 setuptools.setup(
-    name="atbu-pkg",
+    name="oakchet-backup",
     version=atbu_constants['ATBU_VERSION_STRING'],
     author="Ashley R. Thomas",
     author_email="ashley.r.thomas.701@gmail.com",
     description= (
-        "ATBU package supports local/cloud backup/restore "
+        "OakChet Backup supports local/cloud backup/restore "
         "as well as local file integrity diff tool for helping in "
         "efforts to manage file integrity, duplication, and bitrot detection."
     ),
     entry_points = {
-        'console_scripts': ['atbu=oakchet_backup.backup.command_line:main']
+        'console_scripts': [
+            'oakchet-backup=oakchet_backup.backup.command_line:main',
+            'ocbackup=oakchet_backup.backup.command_line:main',
+            'oakbak=oakchet_backup.backup.command_line:main',
+        ]
     },
     long_description="""
-ATBU Backup & Persistent File Information is a local/cloud backup/restore
-command-line utility with optional deduplication and bitrot detection,
-plus a little utility with useful digest-based directory file diff'ing.
+OakChet Backup is a local/cloud backup/restore command-line utility with
+optional deduplication and bitrot detection, plus a little utility with
+useful digest-based directory file diff'ing. Formerly ATBU (atbu-pkg).
 
-Install: `pip install atbu-pkg`
+Install: `pip install oakchet-backup`
 
-GitHub: https://github.com/AshleyT3/atbu
+Commands: `oakchet-backup`, or the shorter `ocbackup` or `oakbak`.
 
-Documentation: https://atbu.readthedocs.io/en/latest/
+GitHub: https://github.com/AshleyT3/oakchet-backup
+
+Documentation: https://oakchet-backup.readthedocs.io/en/latest/
 """,
     long_description_content_type="text/markdown",
-    url="https://github.com/AshleyT3/atbu",
+    url="https://github.com/AshleyT3/oakchet-backup",
     project_urls={
-        "Bug Tracker": "https://github.com/AshleyT3/atbu/issues",
+        "Bug Tracker": "https://github.com/AshleyT3/oakchet-backup/issues",
     },
     classifiers=[
         "Programming Language :: Python :: 3",

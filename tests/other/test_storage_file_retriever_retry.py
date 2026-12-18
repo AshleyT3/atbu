@@ -60,7 +60,7 @@ def _backup_test_file(
     dest_name = f"test-dest-retry-{'enc' if is_encrypted else 'noenc'}-{compression}"
     dest_dir = tmp_path / dest_name
     _isolate_home(monkeypatch, tmp_path / "home")
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     args = [atbu_path, "backup", str(source_dir), str(dest_dir), "--full", "-z", compression]
     if is_encrypted:
         args.append("--unprotected-key")

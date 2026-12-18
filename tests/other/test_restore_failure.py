@@ -30,7 +30,7 @@ EXISTING_FILE_CONTENT = b"test data: file existing before the restore"
 
 
 def _run_atbu(env: dict, args: list, stdin_text: str = None) -> tuple[int, str]:
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
     proc = subprocess.run(
         [atbu_path, *args],

@@ -36,7 +36,7 @@ def fixture_backed_up_dest(tmp_path: Path):
     home_dir = tmp_path / "home"
     home_dir.mkdir()
     env = dict(os.environ, USERPROFILE=str(home_dir), HOME=str(home_dir))
-    atbu_path = shutil.which("atbu.exe") or shutil.which("atbu")
+    atbu_path = shutil.which("oakchet-backup.exe") or shutil.which("oakchet-backup")
     assert atbu_path is not None
 
     def run_atbu(args):
