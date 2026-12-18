@@ -23,6 +23,9 @@ ATBU_PATCH_VERSION = 0
 
 ATBU_VERSION_STRING = f"{ATBU_MAJOR_VERSION}.{ATBU_MINOR_VERSION}.{ATBU_PATCH_VERSION:02}"
 
+# Many names below are written to disk, the OS keyring or backup storage, and
+# existing backups depend on them. tests/other/test_existing_data_names.py
+# pins them: when renaming, add a new name and keep reading the old one.
 AT_PREFIX = "at"
 AT_PREFIX_U = "AT"
 ATBU_ACRONYM = f"{AT_PREFIX}bu"
