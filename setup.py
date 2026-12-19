@@ -74,7 +74,7 @@ Documentation: https://oakchet-backup.readthedocs.io/en/latest/
     packages=setuptools.find_namespace_packages(where="src"),
     python_requires=">=3.12",
     install_requires=[
-        "atbu-common-pkg >= 0.0.12",
+        "atbu-common-pkg >= 0.0.13",
         "atbu-mp-pipeline-pkg >= 0.0.13",
         "cryptography >= 44.0.0",
         "pwinput >= 1.0.3",
