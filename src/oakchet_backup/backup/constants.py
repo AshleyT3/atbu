@@ -32,6 +32,9 @@ ATBU_ACRONYM = f"{AT_PREFIX}bu"
 ATBU_ACRONUM_U = f"{AT_PREFIX_U}BU"
 
 PRODUCT_NAME = "OakChet Backup"
+# Temp files and folders an operation makes start with this, then a short
+# kind (e.g., "bktmp_"). Nothing looks for them by name.
+TEMP_NAME_PREFIX = "oakchet_"
 
 # The commands that start the program. The first is the default. 'atbu' is
 # installed by the atbu-pkg shim.

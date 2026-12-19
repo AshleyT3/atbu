@@ -40,6 +40,7 @@ from atbu.common.exception import (
     AlreadyUsedError,
 )
 
+from .constants import TEMP_NAME_PREFIX
 from .exception import *
 from .backup_core import (
     BACKUP_OPERATION_NAME_VERIFY,
@@ -130,7 +131,7 @@ class VerifyFile(StorageFileRetriever):
             # Decomrpession case: decompress to temp file.
             #
             dest_file_fd, self._temp_dest_path = tempfile.mkstemp(
-                prefix="atbu_z_", dir=self._temp_dir, text=False
+                prefix=f"{TEMP_NAME_PREFIX}z_", dir=self._temp_dir, text=False
             )
             self._temp_dest_path = Path(self._temp_dest_path)
             self._temp_dest_file = io.FileIO(
@@ -278,7 +279,7 @@ class Verify:
         self.verify_selections = verify_selections
         if not isinstance(self.verify_selections[0].storage_def, StorageDefinition):
             raise ValueError(f"The storage_def must be a StorageDefinition.")
-        self._temp_dir = tempfile.mkdtemp(prefix="atbu_vertmp_")
+        self._temp_dir = tempfile.mkdtemp(prefix=f"{TEMP_NAME_PREFIX}vertmp_")
         self._storage_def = self.verify_selections[0].storage_def
         self.selected_files: list[BackupFileInformation] = None
         self.local_compare = local_compare

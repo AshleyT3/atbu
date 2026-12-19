@@ -1811,7 +1811,7 @@ class CompressionPipelineStage(SubprocessPipelineStage):
                 )
         else:
             temp_file_fd, temp_file_path = tempfile.mkstemp(
-                prefix="atbu_z_", dir=self.backup_temp_dir, text=False
+                prefix=f"{TEMP_NAME_PREFIX}z_", dir=self.backup_temp_dir, text=False
             )
             if _is_debug_logging():
                 logging.debug(
@@ -2059,7 +2059,7 @@ class Backup:
         # Created after the steps above that can refuse the backup (such as
         # loading the history), because shutdown(), which removes it, runs only
         # once the Backup is created.
-        self._temp_dir = tempfile.mkdtemp(prefix="atbu_bktmp_")
+        self._temp_dir = tempfile.mkdtemp(prefix=f"{TEMP_NAME_PREFIX}bktmp_")
         self._compression_stage = CompressionPipelineStage(
             compression_settings=self._compression_settings,
             backup_temp_dir=self._temp_dir,

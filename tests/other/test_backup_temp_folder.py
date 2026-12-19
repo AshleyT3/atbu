@@ -11,9 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-r"""A backup removes its temp folder (atbu_bktmp_*), including when the backup
+r"""A backup removes its temp folder (oakchet_bktmp_*), including when the backup
 is refused at the start, such as when loading the backup history fails.
-A verify refused at the start creates no temp folder (atbu_vertmp_*).
+A verify refused at the start creates no temp folder (oakchet_vertmp_*).
 """
 
 import json
@@ -25,6 +25,7 @@ import tempfile
 
 import pytest
 
+from oakchet_backup.backup.constants import TEMP_NAME_PREFIX
 from oakchet_backup.backup.verify import Verify
 
 
@@ -64,7 +65,7 @@ def test_backup_refused_at_start_removes_temp_folder(tmp_path: Path):
         env, ["backup", str(source_dir), str(dest_dir), "--full", "--unprotected-key"]
     )
     assert returncode == 0, output
-    assert list(temp_dir.glob("atbu_bktmp_*")) == []
+    assert list(temp_dir.glob(f"{TEMP_NAME_PREFIX}bktmp_*")) == []
     # Give the destination another ID, so loading its backup history is
     # refused: the history belongs to another destination.
     config_path = dest_dir / ".oakchet" / "backup" / "config.json"
@@ -81,7 +82,7 @@ def test_backup_refused_at_start_removes_temp_folder(tmp_path: Path):
 
     assert returncode != 0, output
     assert "belongs to another destination" in output
-    assert list(temp_dir.glob("atbu_bktmp_*")) == []
+    assert list(temp_dir.glob(f"{TEMP_NAME_PREFIX}bktmp_*")) == []
 
 
 class _TestSelection:
@@ -95,4 +96,4 @@ def test_verify_refused_at_start_creates_no_temp_folder(
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     with pytest.raises(ValueError):
         Verify(verify_selections=[_TestSelection()])
-    assert list(tmp_path.glob("atbu_vertmp_*")) == []
+    assert list(tmp_path.glob(f"{TEMP_NAME_PREFIX}vertmp_*")) == []

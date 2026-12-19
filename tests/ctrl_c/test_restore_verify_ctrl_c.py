@@ -23,6 +23,8 @@ import sys
 
 import pytest
 
+from oakchet_backup.backup.constants import TEMP_NAME_PREFIX
+
 # Runs atbu in its own hidden console and sends a real Ctrl+C to that console once
 # a folder has a number of files ("files" trigger), or atbu's output has a number
 # of lines containing some text ("text" trigger). A separate console is required:
@@ -33,7 +35,8 @@ import ctypes, os, subprocess, sys, time
 def count_files(watch_dir):
     n = 0
     for root, dirs, files in os.walk(watch_dir):
-        dirs[:] = [d for d in dirs if d not in (".atbu", ".oakchet") and not d.startswith("atbu_resttmp_")]
+        # The restore's temp folder (TEMP_NAME_PREFIX + "resttmp_") is not counted.
+        dirs[:] = [d for d in dirs if d not in (".atbu", ".oakchet") and not d.startswith("oakchet_resttmp_")]
         n += len(files)
     return n
 
@@ -192,7 +195,8 @@ def test_restore_ctrl_c_no_partial_files(backed_up):
     for restored_file in restored_files:
         source_file = source_dir / restored_file.relative_to(restore_dir)
         assert restored_file.read_bytes() == source_file.read_bytes(), restored_file
-    assert not any(p.name.startswith("atbu_resttmp_") for p in restore_dir.iterdir())
+    assert f'startswith("{TEMP_NAME_PREFIX}resttmp_")' in _HARNESS_SCRIPT
+    assert not any(p.name.startswith(f"{TEMP_NAME_PREFIX}resttmp_") for p in restore_dir.iterdir())
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Ctrl+C harness is Windows-only.")

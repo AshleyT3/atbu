@@ -40,6 +40,7 @@ from atbu.mp_pipeline.mp_helper import wait_futures_to_regulate
 from .constants import (
     ATBU_FILE_BACKUP_EXTENSION,
     ATBU_FILE_BACKUP_EXTENSION_ENCRYPTED,
+    TEMP_NAME_PREFIX,
 )
 from .exception import *
 from .chunk_reader import ChunkSizeFileReader
@@ -134,7 +135,7 @@ class RestoreFile(StorageFileRetriever):
         if self.is_compressed:
             # Decompressed to another temp file when the download completes.
             self._dest_path_intermediate, self._dest_file = self._create_temp_file(
-                prefix="atbu_z_", mode="x+b"
+                prefix=f"{TEMP_NAME_PREFIX}z_", mode="x+b"
             )
             # Disable default cleartext hashing because completion code will
             # perform a cleartext hashing on the final decompressed file.
@@ -142,7 +143,7 @@ class RestoreFile(StorageFileRetriever):
             return
 
         self._dest_path_intermediate, self._dest_file = self._create_temp_file(
-            prefix="atbu_r_", mode="xb"
+            prefix=f"{TEMP_NAME_PREFIX}r_", mode="xb"
         )
 
     def _create_temp_file(self, prefix: str, mode: str) -> tuple[Path, io.IOBase]:
@@ -205,7 +206,7 @@ class RestoreFile(StorageFileRetriever):
             logging.debug(f"Decompressing {self._dest_path_for_logging}")
             self._dest_file.seek(0, io.SEEK_SET)
             self._dest_path_restored, output_file = self._create_temp_file(
-                prefix="atbu_r_", mode="xb"
+                prefix=f"{TEMP_NAME_PREFIX}r_", mode="xb"
             )
             with (
                 gzip.GzipFile(mode="rb", fileobj=self._dest_file) as input_file_gz,
@@ -278,7 +279,7 @@ class Restore:
         self.dest_root_location = dest_root_location
         Path(self.dest_root_location).mkdir(parents=True, exist_ok=True)
         self._temp_dir = tempfile.mkdtemp(
-            prefix="atbu_resttmp_", dir=self.dest_root_location
+            prefix=f"{TEMP_NAME_PREFIX}resttmp_", dir=self.dest_root_location
         )
         self._allow_overwrite = allow_overwrite
         self._auto_path_mapping = auto_path_mapping

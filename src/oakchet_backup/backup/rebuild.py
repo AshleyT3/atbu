@@ -51,6 +51,7 @@ from atbu.mp_pipeline.mp_pipeline import (
 from atbu.mp_pipeline.mp_helper import wait_futures_to_regulate
 
 from .constants import (
+    TEMP_NAME_PREFIX,
     ATBU_BACKUP_TYPE_FULL,
     ATBU_BACKUP_TYPE_INCREMENTAL,
     ATBU_FILE_BACKUP_EXTENSION,
@@ -331,7 +332,7 @@ class RebuildHistory:
             total_files=len(paths),
             done_description="read",
         )
-        temp_dir = tempfile.mkdtemp(prefix="atbu_rbtmp_")
+        temp_dir = tempfile.mkdtemp(prefix=f"{TEMP_NAME_PREFIX}rbtmp_")
         subprocess_pipeline = MultiprocessingPipeline(
             name="RebuildHistory",
             max_simultaneous_work_items=min(os.cpu_count() // 2, 15),

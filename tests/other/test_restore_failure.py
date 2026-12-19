@@ -24,6 +24,8 @@ import subprocess
 
 import pytest
 
+from oakchet_backup.backup.constants import TEMP_NAME_PREFIX
+
 DAMAGED_FILE_NAME = "test-file-damaged.bin"
 GOOD_FILE_NAME = "test-file-good.bin"
 EXISTING_FILE_CONTENT = b"test data: file existing before the restore"
@@ -181,4 +183,4 @@ def test_restore_failure_leaves_nothing(
     assert good_path.read_bytes() == source_good.read_bytes()
     assert abs(good_path.stat().st_mtime - source_good.stat().st_mtime) < 0.01
     # No temp files are left.
-    assert not [p for p in restore_dir.rglob("atbu_*")]
+    assert not [p for p in restore_dir.rglob(f"{TEMP_NAME_PREFIX}*")]

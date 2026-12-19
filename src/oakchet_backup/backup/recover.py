@@ -40,6 +40,7 @@ from atbu.mp_pipeline.mp_pipeline import (
     SubprocessPipelineStage,
 )
 
+from .constants import TEMP_NAME_PREFIX
 from .exception import (
     BackupInformationRecoveryFailed,
     StorageDefinitionNotFoundError,
@@ -108,7 +109,7 @@ listed above. If you are uncertain, you may want to backup those files before pr
         # each restored file can be moved into place (see RestoreFile).
         backup_info_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(
-            prefix="atbu_rectmp_", dir=backup_info_dir
+            prefix=f"{TEMP_NAME_PREFIX}rectmp_", dir=backup_info_dir
         ) as temp_dir:
             logging.info(f"Restoring backup information...")
             interface = sd.create_storage_interface()
