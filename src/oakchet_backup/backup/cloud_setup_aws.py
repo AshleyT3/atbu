@@ -317,7 +317,7 @@ class _SignInReplyReceiver:
                 receiver.reply = {name: values[0] for name, values in query.items()}
                 result_text = "Signed in" if "code" in receiver.reply else "Sign-in failed"
                 self._send_text(
-                    200, f"{result_text}. You can close this tab and return to atbu."
+                    200, f"{result_text}. You can close this tab and return to {PRODUCT_NAME}."
                 )
                 receiver.done.set()
 
@@ -540,15 +540,15 @@ class AwsApi:
             if session_arn is None:
                 raise RuntimeError("the sign-in session could not be identified")
             result = self._client("signin", AWS_SIGN_IN_REGION).batch_revoke_sessions(
-                sessionArns=[session_arn], reason="atbu cloud setup finished"
+                sessionArns=[session_arn], reason=f"{PRODUCT_NAME} cloud setup finished"
             )
             errors = result.get("errors", [])
             if errors:
                 raise RuntimeError(f"{errors[0].get('code')}: {errors[0].get('message')}")
         except Exception as ex:  # pylint: disable=broad-except
             logging.debug(f"Revoking the AWS sign-in session failed: {_aws_error_text(ex)}")
-            print(f"Could not revoke atbu's AWS sign-in session ({_aws_error_text(ex)}).")
-            print(f"atbu does not keep the sign-in, and its temporary credentials expire")
+            print(f"Could not revoke the AWS sign-in session ({_aws_error_text(ex)}).")
+            print(f"{PRODUCT_NAME} does not keep the sign-in, and its temporary credentials expire")
             print(f"within 15 minutes.")
             return
         finally:
@@ -556,7 +556,7 @@ class AwsApi:
             self._refresh_token = None
             self._session_arn = None
             self._dpop_key = None
-        print(f"Signed out: atbu's AWS sign-in session was revoked.")
+        print(f"Signed out: the AWS sign-in session of {PRODUCT_NAME} was revoked.")
 
     def list_buckets(self) -> list[AwsBucket]:
         buckets: list[AwsBucket] = []
@@ -656,7 +656,7 @@ class AwsApi:
                 UserName=user_name,
                 # Tag values allow letters, digits, spaces and _ . : / = + - @
                 # only (no commas).
-                Tags=[{"Key": "created-by", "Value": f"atbu cloud setup for bucket {bucket_name}"}],
+                Tags=[{"Key": "created-by", "Value": f"{PRODUCT_NAME} cloud setup for bucket {bucket_name}"}],
             )
         except ClientError as ex:
             if _aws_error_code(ex) == "EntityAlreadyExists":
@@ -787,7 +787,7 @@ class AwsCloudSetupProvider(CloudSetupProvider):
             return error_message
         if name.lower() in [n.lower() for n in self._all_user_names]:
             return (
-                f"An IAM user named {name} already exists and is not one of atbu's. "
+                f"An IAM user named {name} already exists and was not made by {PRODUCT_NAME}. "
                 f"Choose another name."
             )
         return None
@@ -864,7 +864,7 @@ class AwsCloudSetupProvider(CloudSetupProvider):
             # An existing bucket is used as it is: setup does not change it.
             if not is_region_supported_by_backups(self.region):
                 raise InvalidCommandLineArgument(
-                    f"Bucket {self.bucket} is in region {self.region}, which atbu's S3 "
+                    f"Bucket {self.bucket} is in region {self.region}, which {PRODUCT_NAME} S3 "
                     f"backups do not support yet. Choose another bucket, or a new one."
                 )
             versioning = self.api.get_bucket_versioning(self.bucket, self.region)

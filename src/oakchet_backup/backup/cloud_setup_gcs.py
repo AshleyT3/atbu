@@ -262,7 +262,7 @@ class GcsApi:
                 authorization_prompt_message=(
                     "If the browser did not open, open this address to sign in:\n{url}"
                 ),
-                success_message="Signed in. You can close this tab and return to atbu.",
+                success_message=f"Signed in. You can close this tab and return to {PRODUCT_NAME}.",
             )
         except AccessDeniedError as ex:
             # Sent when the user clicks Cancel on Google's page, and possibly
@@ -310,11 +310,11 @@ class GcsApi:
                 raise RuntimeError(f"{response.status_code}: {_error_text(response)}")
         except Exception as ex:  # pylint: disable=broad-except
             logging.debug(f"Revoking the Google sign-in failed: {ex}")
-            print(f"Could not remove atbu's access to your Google account ({ex}).")
-            print(f"To remove it, go to {GCS_CONNECTIONS_URL}, choose atbu, and delete")
-            print(f"its connection.")
+            print(f"Could not remove the access of {PRODUCT_NAME} to your Google account ({ex}).")
+            print(f"To remove it, go to {GCS_CONNECTIONS_URL}, choose the app (named as in")
+            print(f"your Google OAuth client's consent screen), and delete its connection.")
             return
-        print(f"Signed out: atbu's access to your Google account was removed.")
+        print(f"Signed out: the access of {PRODUCT_NAME} to your Google account was removed.")
 
     def _get_json(self, url: str, what: str, params: dict = None) -> dict:
         response = self._session.get(url, params=params)
@@ -430,7 +430,7 @@ class GcsApi:
                 "accountId": account_id,
                 "serviceAccount": {
                     "displayName": display_name,
-                    "description": "atbu backup credential, created by 'atbu cloud setup'",
+                    "description": f"{PRODUCT_NAME} credential, created by 'cloud setup'",
                 },
             },
         )
@@ -601,8 +601,8 @@ class GcsCloudSetupProvider(CloudSetupProvider):
             return error_message
         if account_id in self._all_service_account_ids:
             return (
-                f"A service account named {account_id} already exists and is not "
-                f"one of atbu's. Choose another name."
+                f"A service account named {account_id} already exists and was not "
+                f"made by {PRODUCT_NAME}. Choose another name."
             )
         return None
 
@@ -752,7 +752,7 @@ class GcsCloudSetupProvider(CloudSetupProvider):
             print(f"Creating service account '{self.service_account_id}'...")
             self.service_account_email = self.api.create_service_account(
                 self.service_account_id,
-                display_name=f"atbu backup to {self.bucket}",
+                display_name=f"{PRODUCT_NAME} credential for {self.bucket}",
             )
         print(f"Giving the service account access to bucket '{self.bucket}'...")
         self.api.add_bucket_roles(

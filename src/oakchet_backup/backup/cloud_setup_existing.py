@@ -98,8 +98,8 @@ def _read_atbu_credential(data: dict, path: str) -> ExistingCredential:
     )
     if version != ATBU_CREDENTIAL_FILE_VERSION:
         raise InvalidCommandLineArgument(
-            f"The atbu credential file has version {version}; this atbu reads version "
-            f"{ATBU_CREDENTIAL_FILE_VERSION}: {path}"
+            f"The {PRODUCT_NAME} credential file has version {version}; this release reads "
+            f"version {ATBU_CREDENTIAL_FILE_VERSION}: {path}"
         )
     provider = _check_provider(data.get("provider"), path)
     required = ["container", "key", "secret"]
@@ -108,7 +108,7 @@ def _read_atbu_credential(data: dict, path: str) -> ExistingCredential:
     missing = [name for name in required if not data.get(name)]
     if missing:
         raise InvalidCommandLineArgument(
-            f"The atbu credential file is missing {', '.join(missing)}: {path}"
+            f"The {PRODUCT_NAME} credential file is missing {', '.join(missing)}: {path}"
         )
     return ExistingCredential(
         provider=provider,
@@ -178,8 +178,8 @@ def read_credential_file(path: str) -> ExistingCredential:
         if credential is not None:
             return credential
     raise InvalidCommandLineArgument(
-        f"This is not a credential file atbu knows (an atbu credential file, a Google "
-        f"service account key .json, or an AWS access key .csv): {path}"
+        f"This is not a credential file {PRODUCT_NAME} knows (an {PRODUCT_NAME} credential "
+        f"file, a Google service account key .json, or an AWS access key .csv): {path}"
     )
 
 
@@ -218,7 +218,7 @@ def azure_sas_warning(sas: str) -> Optional[str]:
         return None
     return (
         f"WARNING: this SAS allows backup files to be {' and '.join(risky)} "
-        f"(permissions '{permissions}'). atbu needs only read, create and list "
+        f"(permissions '{permissions}'). {PRODUCT_NAME} needs only read, create and list "
         f"('rcl'), which protects backups from being overwritten or deleted."
     )
 
@@ -432,8 +432,8 @@ def offer_to_delete_file(file_path: Optional[str]):
     if file_path is None or not os.path.isfile(file_path):
         return
     print()
-    print(f"The credential is now saved by atbu (secret in your OS keyring). The file")
-    print(f"still holds it in plain text: {file_path}")
+    print(f"The credential is now saved by {PRODUCT_NAME} (secret in your OS keyring). The")
+    print(f"file still holds it in plain text: {file_path}")
     print(f"Deleting it is recommended, unless you need it elsewhere. (A deleted file may")
     print(f"still be recoverable from the disk, and a synced folder may keep a copy.)")
     a = input("Delete the file now? [y/N] ").strip().lower()
@@ -490,7 +490,7 @@ class ExistingCredentialSetup:
 
             if not is_region_supported_by_backups(credential.region):
                 raise InvalidCommandLineArgument(
-                    f"Region {credential.region} is not supported by atbu's S3 backups yet."
+                    f"Region {credential.region} is not supported by {PRODUCT_NAME} S3 backups yet."
                 )
 
     def _check(self, result: CloudSetupResult) -> str:

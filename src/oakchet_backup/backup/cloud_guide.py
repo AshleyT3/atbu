@@ -71,7 +71,7 @@ def _aws_guide(bucket: Optional[str]) -> list[str]:
             f"   is shown only on that page.",
             f"",
             f"5. {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name> --file <the .csv file>",
-            f"   atbu asks for the bucket's name and finds its region.",
+            f"   {PRODUCT_NAME} asks for the bucket's name and finds its region.",
         ]
     )
     return lines
@@ -97,7 +97,7 @@ def _azure_guide() -> list[str]:
         f"",
         f"5. {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name> --provider {CLOUD_PROVIDER_AZURE}",
         f"   and paste the Blob SAS URL (hidden input). It names the storage account and",
-        f"   container, so atbu asks nothing else.",
+        f"   container, so {PRODUCT_NAME} asks nothing else.",
     ]
 
 
@@ -122,7 +122,7 @@ def _gcs_guide() -> list[str]:
         f"   blocks it (iam.disableServiceAccountKeyCreation).",
         f"",
         f"5. {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name> --file <the .json key file>",
-        f"   atbu asks for the bucket's name.",
+        f"   {PRODUCT_NAME} asks for the bucket's name.",
     ]
 
 
@@ -138,13 +138,13 @@ def guide_lines(provider: str, bucket: Optional[str] = None) -> list[str]:
         raise ValueError(f"Unexpected cloud provider: {provider}")
     provider_name = CLOUD_PROVIDER_DISPLAY_NAMES[provider]
     return [
-        f"Fast path: atbu sets it all up for you. You sign in, and atbu creates the",
-        f"bucket (or container) and a credential limited to it (atbu has broad access",
-        f"to your account for a few minutes):",
+        f"Fast path: {PRODUCT_NAME} sets it all up for you. You sign in, and it creates",
+        f"the bucket (or container) and a credential limited to it ({PRODUCT_NAME} has",
+        f"broad access to your account for a few minutes):",
         f"   {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} <name> --provider {provider}",
         f"",
-        f"For more control, with security benefits the fast path does not have (atbu",
-        f"never has access to your account), set it up yourself, either:",
+        f"For more control, with security benefits the fast path does not have",
+        f"({PRODUCT_NAME} never has access to your account), set it up yourself, either:",
         f"   - with a short script you read, then run in {CLOUD_SHELL_NAMES[provider]}:",
         f"        {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} <name> --provider {provider}",
         f"   - or by hand in the portal, as below.",

@@ -211,7 +211,7 @@ def test_new_resources_created_and_storage_def_saved(monkeypatch, capsys):
     sa_email = _test_sa_email("oakchet-test-backup-01")
     assert _creating_calls(api) == [
         ("create_bucket", bucket_name, "us-west1"),
-        ("create_service_account", "oakchet-test-backup-01", f"atbu backup to {bucket_name}"),
+        ("create_service_account", "oakchet-test-backup-01", f"OakChet Backup credential for {bucket_name}"),
         (
             "add_bucket_roles",
             bucket_name,
@@ -677,7 +677,7 @@ def test_sign_out_revokes_sign_in(monkeypatch, capsys):
 
     # The long-lived refresh token is revoked, sent in the body.
     assert posts == [(cloud_setup_gcs.GCS_REVOKE_URL, {"token": "test-data-refresh-token"})]
-    assert "atbu's access to your Google account was removed" in capsys.readouterr().out
+    assert "the access of OakChet Backup to your Google account was removed" in capsys.readouterr().out
     assert api._credentials is None and api._session is None
 
     # Signed out: a second call does nothing.
@@ -696,7 +696,7 @@ def test_sign_out_failure_shows_how_to_remove_access(monkeypatch, capsys, revoke
     api.sign_out()  # Does not raise.
 
     output = capsys.readouterr().out
-    assert "Could not remove atbu's access to your Google account" in output
+    assert "Could not remove the access of OakChet Backup to your Google account" in output
     assert cloud_setup_gcs.GCS_CONNECTIONS_URL in output
 
 

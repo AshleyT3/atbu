@@ -308,7 +308,7 @@ def test_other_users_not_offered(monkeypatch, capsys):
     assert "  1) atbu-test-user-01" in output
     assert "  2) oakchet-test-user-02" in output
     assert ") test-other-user" not in output
-    assert "test-other-user already exists and is not one of atbu's" in output
+    assert "test-other-user already exists and was not made by OakChet Backup" in output
     assert provider.user_name == "oakchet-test-backup-01"
 
 
@@ -771,7 +771,7 @@ def test_sign_out_revokes_the_sign_in_session(monkeypatch, capsys):
     api.sign_out()
 
     assert fake_signin.calls == [("batch_revoke_sessions", [_TEST_SESSION_ARN])]
-    assert "AWS sign-in session was revoked" in capsys.readouterr().out
+    assert "AWS sign-in session of OakChet Backup was revoked" in capsys.readouterr().out
     # The sign-in is forgotten: signing out again does nothing.
     assert api._access_token is None and api._refresh_token is None
     api.sign_out()
@@ -795,7 +795,7 @@ def test_sign_out_failure_is_reported_not_raised(
     api.sign_out()
 
     output = capsys.readouterr().out
-    assert "Could not revoke atbu's AWS sign-in session" in output
+    assert "Could not revoke the AWS sign-in session" in output
     assert "temporary credentials expire" in output
     assert api._access_token is None and api._refresh_token is None
 

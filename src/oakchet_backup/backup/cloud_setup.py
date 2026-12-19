@@ -288,8 +288,8 @@ def run_cloud_setup(
             result = provider.apply()
         except KeyboardInterrupt:
             print()
-            print(f"Stopped while creating. Anything already created is kept (atbu never")
-            print(f"deletes): see the plan above.")
+            print(f"Stopped while creating. Anything already created is kept ({PRODUCT_NAME}")
+            print(f"never deletes): see the plan above.")
             raise
     finally:
         # The sign-in is needed only to create the cloud resources: remove
@@ -380,20 +380,20 @@ def prompt_for_setup_way(storage_def_name: str) -> str:
     """Ask how to set up the cloud side. No default: it is a security choice."""
     print(f"How do you want to set up the cloud side of '{storage_def_name}'?")
     print()
-    print(f"  1) atbu sets it up for you: you sign in, and atbu creates the bucket (or")
-    print(f"     container) and a credential limited to it. Easiest, but atbu will have")
-    print(f"     broad access to your cloud account for a few minutes.")
+    print(f"  1) {PRODUCT_NAME} sets it up for you: you sign in, and it creates the bucket")
+    print(f"     (or container) and a credential limited to it. Easiest, but {PRODUCT_NAME}")
+    print(f"     will have broad access to your cloud account for a few minutes.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_CREATE} <name>)")
     print()
-    print(f"  2) atbu writes a short script that you read, then run in your cloud")
-    print(f"     provider's browser terminal (e.g., AWS CloudShell), signed in there as")
-    print(f"     yourself. It creates the bucket (or container) and the credential")
-    print(f"     limited to it. atbu never has access to your account.")
+    print(f"  2) {PRODUCT_NAME} writes a short script that you read, then run in your")
+    print(f"     cloud provider's browser terminal (e.g., AWS CloudShell), signed in")
+    print(f"     there as yourself. It creates the bucket (or container) and the")
+    print(f"     credential limited to it. {PRODUCT_NAME} never has access to your account.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_SCRIPT} <name>)")
     print()
     print(f"  3) You already have a credential, made in your cloud provider's own site")
     print(f"     (best: one limited to a bucket or container, for example made by hand")
-    print(f"     in its portal): enter it. atbu never signs in to your account.")
+    print(f"     in its portal): enter it. {PRODUCT_NAME} never signs in to your account.")
     print(f"     (Same as: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} <name>)")
     print()
     print(f"For general steps to set it up by hand in your provider's portal:")
@@ -427,7 +427,7 @@ def _create_setup_provider(args, provider_name: str, storage_def_name: str) -> C
         )
         if not oauth_client_file:
             raise InvalidCommandLineArgument(
-                f"Google Cloud setup needs atbu's Google OAuth client file: use "
+                f"Google Cloud setup needs a Google OAuth client file for {PRODUCT_NAME}: use "
                 f"--oauth-client-file <path>, or set {ENV_GCS_OAUTH_CLIENT_FILE_CURRENT}."
             )
         if not os.path.isfile(oauth_client_file):

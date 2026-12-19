@@ -210,8 +210,8 @@ def test_aws_access_key_csv_read(tmp_path, text):
 @pytest.mark.parametrize(
     "content,expected_message",
     [
-        ("not a credential\n", "not a credential file atbu knows"),
-        (json.dumps({"test": "data"}), "not a credential file atbu knows"),
+        ("not a credential\n", "not a credential file OakChet Backup knows"),
+        (json.dumps({"test": "data"}), "not a credential file OakChet Backup knows"),
         ("x" * (65 * 1024), "too big"),
     ],
 )
@@ -741,7 +741,7 @@ def test_setup_way_has_no_default(monkeypatch, capsys):
 
     output = capsys.readouterr().out
     assert output.count("Please choose 1, 2 or 3.") == 2
-    assert "atbu will have\n     broad access to your cloud account for a few minutes." in output
+    assert "OakChet Backup\n     will have broad access to your cloud account for a few minutes." in output
     assert len(runs) == 1
 
 

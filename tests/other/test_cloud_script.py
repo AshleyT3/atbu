@@ -159,6 +159,27 @@ def _write_aws_script(tmp_path) -> str:
     )
 
 
+@pytest.mark.parametrize(
+    "provider, provider_name",
+    [(CLOUD_PROVIDER_AWS, "AWS"), (CLOUD_PROVIDER_AZURE, "Azure"), (CLOUD_PROVIDER_GCS, "Google Cloud")],
+)
+def test_script_names_the_product_and_command(tmp_path, provider, provider_name):
+    path = write_setup_script(
+        provider=provider,
+        storage_def_name="test-script-01",
+        out_folder=str(tmp_path),
+        now=_NOW,
+        utc_offset_seconds=_UTC_OFFSET_SECONDS,
+    )
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    assert f"# OakChet Backup setup script for {provider_name}, written by OakChet Backup v" in text
+    # Under pytest, the command is the default one.
+    assert "On your computer: oakchet-backup cloud add test-script-01 --file" in text
+    # Only the Azure script's note about earlier setups' resource group.
+    assert "atbu" not in text.replace("rg-atbu-backups", "")
+
+
 def _script_setting(script_path: str, name: str) -> str:
     with open(script_path, encoding="utf-8") as file:
         for line in file:

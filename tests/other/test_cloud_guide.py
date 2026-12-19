@@ -37,6 +37,13 @@ from oakchet_backup.backup.constants import (
 _BUCKET = "atbu-test-bucket-01"
 
 
+@pytest.mark.parametrize("provider", CLOUD_PROVIDERS)
+def test_guide_names_the_product_not_atbu(provider):
+    text = "\n".join(guide_lines(provider, "test-bucket-01"))
+    assert "OakChet Backup" in text
+    assert re.search(r"\batbu\b", text) is None
+
+
 def _policy_in(lines: list[str]) -> dict:
     start = lines.index("{")
     end = lines.index("}", start)

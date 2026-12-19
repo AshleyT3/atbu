@@ -108,7 +108,7 @@ echo "Done. Next:"
 echo "  1. Download $(pwd)/$CREDENTIAL_FILE ({download_how})."
 echo "  2. Delete it here (the terminal keeps your files): rm $CREDENTIAL_FILE"
 echo "     This script holds no secret; to delete it too: rm $(basename "$0")"
-echo "  3. On your computer: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>"
+echo "  3. On your computer: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <the downloaded file>"
 """
 
 
@@ -133,7 +133,7 @@ def aws_setup_script(
     policy = policy.replace(_BUCKET_PLACEHOLDER, "${BUCKET}")
     policy_name = user_policy_name("${BUCKET}")
     return f"""#!/bin/bash
-# atbu setup script for AWS, written by atbu v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
+# {PRODUCT_NAME} setup script for AWS, written by {PRODUCT_NAME} v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
 # Run it in AWS CloudShell, signed in to the AWS account you back up to:
 #     bash <this file>
 #
@@ -144,7 +144,7 @@ def aws_setup_script(
 #   - IAM user USER_NAME, whose inline policy allows only list, upload and
 #     read in that bucket (no delete, no old versions).
 #   - An access key for that user, saved with the bucket and region to
-#     CREDENTIAL_FILE, for: atbu cloud add {storage_def_name} --file <file>
+#     CREDENTIAL_FILE, for: {ATBU_PROGRAM_NAME} cloud add {storage_def_name} --file <file>
 # It never deletes or changes anything that already exists.
 
 # Settings: change them here before running, if you like.
@@ -224,7 +224,7 @@ def azure_setup_script(
     written_on: datetime,
 ) -> str:
     return f"""#!/bin/bash
-# atbu setup script for Azure, written by atbu v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
+# {PRODUCT_NAME} setup script for Azure, written by {PRODUCT_NAME} v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
 # Run it in Azure Cloud Shell (Bash), signed in to the Azure account you back
 # up to. It uses Cloud Shell's current subscription (shown when it starts; to
 # use another: az account set --subscription <name or ID>). Run it with:
@@ -240,7 +240,7 @@ def azure_setup_script(
 #     policy revokes the credential.
 # Then it makes a SAS for that policy (signed with the storage account key,
 # which is not saved), and saves it with the account and container to
-# CREDENTIAL_FILE, for: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
+# CREDENTIAL_FILE, for: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
 # It never deletes or changes anything that already exists. (If the
 # subscription has never used Azure Storage, it registers it for that.)
 
@@ -351,7 +351,7 @@ def gcs_setup_script(
         for role in GCS_SERVICE_ACCOUNT_ROLES
     )
     return f"""#!/bin/bash
-# atbu setup script for Google Cloud, written by atbu v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
+# {PRODUCT_NAME} setup script for Google Cloud, written by {PRODUCT_NAME} v{ATBU_VERSION_STRING} on {written_on:%Y-%m-%d}.
 # Run it in Google Cloud Shell, signed in to the Google account you back up
 # to. It uses PROJECT, or if that is empty, Cloud Shell's current project
 # (shown when it starts). Run it with:
@@ -364,7 +364,7 @@ def gcs_setup_script(
 #     {", ".join(GCS_SERVICE_ACCOUNT_ROLES)}: upload new, read and list
 #     (no overwrite, no delete).
 #   - a key for that service account, saved with the bucket and project to
-#     CREDENTIAL_FILE, for: atbu cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
+#     CREDENTIAL_FILE, for: {ATBU_PROGRAM_NAME} cloud {CLOUD_SUBCMD_ADD} {storage_def_name} --file <file>
 #     Deleting the key (IAM & Admin > Service Accounts > Keys) revokes it.
 # It never deletes or changes anything that already exists, other than giving
 # the new service account its roles on the bucket.
@@ -430,7 +430,7 @@ retry_while_new() {{
 
 echo "Creating service account $SERVICE_ACCOUNT..."
 gcloud iam service-accounts create "$SERVICE_ACCOUNT" --project="$PROJECT" \\
-    --display-name="atbu backup to $BUCKET"
+    --display-name="{PRODUCT_NAME} credential for $BUCKET"
 
 echo "Giving the service account access to bucket $BUCKET..."
 {role_lines}
