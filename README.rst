@@ -1619,7 +1619,7 @@ Persistent File Information
 
 Overview
 ^^^^^^^^
-Following is a highlevel overview followed by a few walkthroughs. See :ref:`label_detailed_overview` for additional details.
+Following is a highlevel overview followed by a few walkthroughs. See `additional details <label_detailed_overview_>`_.
 
 The persistent file information portion of |PROJNAME| contains the following commands:
 
@@ -1637,7 +1637,7 @@ The persistent file information portion of |PROJNAME| contains the following com
     * Generally, sidecar files are perferred for large or important irresplaceable media (photos/videos) which you never expect any application to edit, where you want to keep a sidecar file next to that media file so that it is copied anywhere that media file goes. Since the sidecar file retains a history of any digest or other changes, the ``update-digests`` command along with the sidecar file history can be a way of understanding when changes occurred, and detecting changes to content when such changes are not expected.
     * A single .json db in the root folder does not clutter your folders. Such clutter may be reasonable for large media storage (videos, photos) of irreplacable media. The files are often large, the integirty of those files is important, so a small sidecar file may be seen as worth it. By contrast, for a directory of relatively mundane but not unimportant files, text files, etc., may be more deserving of a single .json db rather than a sidecar for small and/or unimportant text files.
     * If you move a data file (i.e., media/photo/video or whatever your use case is) with its sidecar .atbu file, all information is immediately available at the new location without re-scanning the new folder with ``update-digests``. By contrast, if you move a file within a directory, tracked by a single .json db, to a new directory, both the new and old directory need to be rescanned by ``update-digests`` to update each directory's .json db file.
-* See  :ref:`label_detailed_overview` for more details. 
+* See `more details <label_detailed_overview_>`_. 
 
 Update Digests
 ^^^^^^^^^^^^^^
