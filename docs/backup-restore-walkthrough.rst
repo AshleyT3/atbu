@@ -853,7 +853,7 @@ When |PROJNAME| needs to access your GCS acocunt, it would use the .json file wi
 
 Cloud Storage Setup
 ^^^^^^^^^^^^^^^^^^^
-You can use your cloud provider's UI to configure a storage container/bucket to act as your backup's storage container/bucket. Optionally, if the cloud credentials you give to |PROJNAME| have permission for creating a container/bucket, you can have ATBU try to create the container for you (more on this below).
+You can use your cloud provider's UI to configure a storage container/bucket to act as your backup's storage container/bucket. Optionally, if the cloud credentials you give to |PROJNAME| have permission for creating a container/bucket, you can have |PROJNAME| try to create the container for you (more on this below).
 
 |PROJNAME| Cloud Setup
 ^^^^^^^^^^^^^^^^^^^^^^

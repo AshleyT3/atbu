@@ -43,7 +43,7 @@ if is_running_on_rtd:
 
 # -- Project information -----------------------------------------------------
 
-project = 'ATBU'
+project = 'OakChet Backup'
 copyright = '2022, 2023, Ashley R. Thomas'
 author = 'Ashley R. Thomas'
 
@@ -103,9 +103,9 @@ def ultimateReplace(app, docname, source):
     source[0] = result
 
 ultimate_replacements = {
-    "|PROJNAMELONG|" : "ATBU Backup & Persistent File Information",
-    "|PROJNAME|" : "ATBU",
-    "|PKGNAME|" : "atbu-pkg"
+    "|PROJNAMELONG|" : "OakChet Backup & Persistent File Information",
+    "|PROJNAME|" : "OakChet Backup",
+    "|PKGNAME|" : "oakchet-backup"
 }
 def setup(app):
     app.add_config_value('ultimate_replacements', {}, True)

@@ -1,6 +1,6 @@
-.. |PROJNAMELONG| replace:: ATBU Backup & Persistent File Information
-.. |PROJNAME| replace:: ATBU
-.. |PKGNAME| replace:: atbu-pkg
+.. |PROJNAMELONG| replace:: OakChet Backup & Persistent File Information
+.. |PROJNAME| replace:: OakChet Backup
+.. |PKGNAME| replace:: oakchet-backup
 
 |PROJNAME| Technical Notes & Specifications
 =========================================================

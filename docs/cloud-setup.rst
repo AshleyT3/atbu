@@ -17,7 +17,7 @@ up for you:
 
 .. code-block::
 
-   atbu cloud create my-cloud-backup
+   oakchet-backup cloud create my-cloud-backup
 
 You sign in to your cloud provider, choose or name the bucket, review what
 setup will do, and confirm. |PROJNAME| creates the bucket and a credential
@@ -31,7 +31,7 @@ not have, read on and see the other ways below.
 Choosing a way
 --------------
 
-``atbu cloud setup <name>`` asks which way you want, then continues with it.
+``oakchet-backup cloud setup <name>`` asks which way you want, then continues with it.
 Each way also has its own command:
 
 .. list-table::
@@ -41,17 +41,17 @@ Each way also has its own command:
    * - Way
      - What happens
    * - 1. |PROJNAME| sets it up |br|
-       ``atbu cloud create``
+       ``oakchet-backup cloud create``
      - You sign in; |PROJNAME| creates the bucket and a limited credential.
        Easiest. |PROJNAME| has broad access to your account for a few minutes.
    * - 2. A script you run |br|
-       ``atbu cloud script``
+       ``oakchet-backup cloud script``
      - |PROJNAME| writes a short script. You read it, then run it in your
        cloud provider's browser terminal, signed in there as yourself. It
        creates the bucket and a limited credential, and saves the credential
        to a file you download. |PROJNAME| never has access to your account.
    * - 3. A credential you already have |br|
-       ``atbu cloud add``
+       ``oakchet-backup cloud add``
      - You made the bucket and credential yourself, for example by hand in
        the provider's portal (see :ref:`cloud-setup-by-hand`), or with way 2.
        |PROJNAME| never signs in to your account.
@@ -65,9 +65,9 @@ Way 1: |PROJNAME| sets it up
 
 .. code-block::
 
-   atbu cloud create my-aws-backup --provider aws
-   atbu cloud create my-azure-backup --provider azure --credential-years 2
-   atbu cloud create my-gcs-backup --provider gcs --oauth-client-file <path>
+   oakchet-backup cloud create my-aws-backup --provider aws
+   oakchet-backup cloud create my-azure-backup --provider azure --credential-years 2
+   oakchet-backup cloud create my-gcs-backup --provider gcs --oauth-client-file <path>
 
 * Nothing is created before you confirm, and nothing is ever deleted or
   overwritten. If you stop while it is creating, what was already created is
@@ -84,7 +84,7 @@ Way 2: a script you run in your cloud's browser terminal
 
 .. code-block::
 
-   atbu cloud script my-aws-backup --provider aws
+   oakchet-backup cloud script my-aws-backup --provider aws
 
 |PROJNAME| writes the script to the current folder (or ``--out <folder>``).
 Then:
@@ -99,13 +99,13 @@ Then:
 
    .. code-block::
 
-      atbu cloud add my-aws-backup --file <the downloaded file>
+      oakchet-backup cloud add my-aws-backup --file <the downloaded file>
 
 The script never deletes anything, and never changes what already exists,
 except that for Google Cloud, it gives the new service account its roles on
 an existing bucket.
 
-``atbu cloud setup <name>``, way 2, does all of this in one go: it writes the
+``oakchet-backup cloud setup <name>``, way 2, does all of this in one go: it writes the
 script, then asks for the downloaded file.
 
 Way 3: a credential you already have
@@ -113,13 +113,13 @@ Way 3: a credential you already have
 
 .. code-block::
 
-   atbu cloud add my-cloud-backup
-   atbu cloud add my-aws-backup --file <path to the access key .csv>
-   atbu cloud add my-gcs-backup --file <path to the key .json>
+   oakchet-backup cloud add my-cloud-backup
+   oakchet-backup cloud add my-aws-backup --file <path to the access key .csv>
+   oakchet-backup cloud add my-gcs-backup --file <path to the key .json>
 
 The credential can be:
 
-* an atbu credential file (made by way 2; any provider);
+* an |PROJNAME| credential file (made by way 2; any provider);
 * AWS: an access key ID and secret (asked, hidden), or the .csv AWS offers
   when the key is created;
 * Azure: the container's "Blob SAS URL" (preferred: it names the storage
@@ -140,10 +140,10 @@ access key, or when an Azure SAS expires:
 
 .. code-block::
 
-   atbu cloud set-credential my-aws-backup
-   atbu cloud set-credential my-aws-backup --file <path to the new access key .csv>
+   oakchet-backup cloud set-credential my-aws-backup
+   oakchet-backup cloud set-credential my-aws-backup --file <path to the new access key .csv>
 
-The new credential is read as ``atbu cloud add`` reads one, and must be for
+The new credential is read as ``oakchet-backup cloud add`` reads one, and must be for
 the same bucket (or container): a credential for another is refused. It is
 checked before anything is saved; if the check fails, nothing is changed. Only
 the credential changes; the backup encryption key and everything else stay.
@@ -157,7 +157,7 @@ Setting it up by hand in the portal
 -----------------------------------
 
 These are general steps, not click-by-click: portals change over time. They
-make what ``atbu cloud create`` makes. ``atbu cloud guide <provider>`` shows
+make what ``oakchet-backup cloud create`` makes. ``oakchet-backup cloud guide <provider>`` shows
 the same steps.
 
 AWS
@@ -173,8 +173,8 @@ In the AWS console (https://console.aws.amazon.com):
 #. On the user's Permissions tab: Add permissions > Create inline policy >
    JSON. Paste this policy: it allows listing, uploading and reading in this
    bucket only (no delete, no old versions). Replace ``<bucket>`` (twice) with
-   your bucket's name, or run ``atbu cloud guide aws --bucket <bucket>`` to
-   have it filled in. Name it ``atbu-<bucket>``.
+   your bucket's name, or run ``oakchet-backup cloud guide aws --bucket <bucket>`` to
+   have it filled in. Name it ``oakchet-<bucket>``.
 
    .. code-block:: json
 
@@ -199,7 +199,7 @@ In the AWS console (https://console.aws.amazon.com):
 #. On the user's Security credentials tab: Create access key (use case:
    "Application running outside AWS"), then "Download .csv file". The secret
    is shown only on that page.
-#. ``atbu cloud add <name> --file <the .csv file>``. |PROJNAME| asks for the
+#. ``oakchet-backup cloud add <name> --file <the .csv file>``. |PROJNAME| asks for the
    bucket's name and finds its region.
 
 Azure
@@ -218,7 +218,7 @@ In the Azure portal (https://portal.azure.com):
    anything else.
 #. In the container, Shared access tokens: choose the access policy, signing
    key "Key 1", then "Generate SAS token and URL". Copy the "Blob SAS URL".
-#. ``atbu cloud add <name> --provider azure``, and paste the Blob SAS URL
+#. ``oakchet-backup cloud add <name> --provider azure``, and paste the Blob SAS URL
    (hidden input). It names the storage account and container, so |PROJNAME|
    asks nothing else.
 
@@ -239,7 +239,7 @@ project you want:
 #. In the service account, Keys tab: Add key > Create new key > JSON. Google
    downloads the key file. If key creation is refused, an organization policy
    blocks it (iam.disableServiceAccountKeyCreation).
-#. ``atbu cloud add <name> --file <the .json key file>``. |PROJNAME| asks for
+#. ``oakchet-backup cloud add <name> --file <the .json key file>``. |PROJNAME| asks for
    the bucket's name.
 
 After setup
@@ -251,13 +251,13 @@ succeeds:
 .. code-block::
 
    # Back up (all files the first time; after that, changed files only, with deduplication):
-   atbu backup C:\MyData storage-def:my-cloud-backup --ih
+   oakchet-backup backup C:\MyData storage-def:my-cloud-backup --ih
 
    # Restore the last backup:
-   atbu restore storage-def:my-cloud-backup C:\MyData-restored
+   oakchet-backup restore storage-def:my-cloud-backup C:\MyData-restored
 
    # Verify every file of the last backup:
-   atbu verify storage-def:my-cloud-backup backup:last files:*
+   oakchet-backup verify storage-def:my-cloud-backup backup:last files:*
 
 See :ref:`cloud-and-local-backup` for more on backing up and restoring.
 

@@ -1,10 +1,10 @@
-.. |PROJNAMELONG| replace:: ATBU Backup & Persistent File Information
-.. |PROJNAME| replace:: ATBU
-.. atbu-pkg replace:: atbu-pkg
+.. |PROJNAMELONG| replace:: OakChet Backup & Persistent File Information
+.. |PROJNAME| replace:: OakChet Backup
+.. |PKGNAME| replace:: oakchet-backup
 
 |PROJNAMELONG| is a local/cloud backup/restore command-line utility with optional deduplication and bitrot detection, plus a little utility with useful digest-based directory file diff'ing. Click to go to Setup, then read desired walkthroughs. Software is beta.
 
-Documentation: https://atbu.readthedocs.io/en/latest/
+Documentation: https://oakchet-backup.readthedocs.io/en/latest/
 
 While the above ReadTheDocs link is recommened, the following is documentation as a single page...
 
@@ -27,6 +27,15 @@ Intro - READ THIS FIRST!
 * With regards to backup/restore, given |PROJNAME| is in a beta phase, it is not recommended for use as a primary/only backup/restore. Have redundancy elsewhere until confidence is gained. Your test-driving is welcome, just be reasonably cautious.
 * The walkthroughs outline the most tested/common scenarios.
 * This is my own personal utility being shared via open source. I need more time actually using it to speak more confidently about it, to eventually remove these precautionary bullet points.
+
+Renamed from ATBU
+-----------------
+|PROJNAME| was named ATBU until version 0.1.0. What changed and what did not:
+
+* Install with ``pip install oakchet-backup``. The commands are ``oakchet-backup``, ``ocbackup`` and ``oakbak`` (all the same). The last ``atbu-pkg`` release installs |PROJNAME| and keeps an ``atbu`` command that does the same.
+* Existing backups, configurations and keys keep working as they are, and nothing is moved. A home folder or backup destination that already has a ``.atbu`` folder keeps using it; a new one gets ``.oakchet/backup`` (``config.json``, ``stgdef--<name>.json``, ``history``). OS keyring entries made before the rename are still found.
+* Backups made before August 2024 (atbu-pkg 0.0.38 or earlier) kept their backup history as JSON, which |PROJNAME| no longer reads. Convert it once by running one backup with atbu-pkg 0.0.39 (in a separate Python venv) using ``--db-type sqlite``, for example ``atbu backup <source> <destination> --ip --db-type sqlite``.
+* The walkthroughs below were recorded before the rename, so they show ``atbu`` commands and ``.atbu`` folders. Use ``oakchet-backup`` (or ``oakbak``) where they show ``atbu``.
 
 Highlights
 ----------
@@ -61,11 +70,11 @@ Setup
 
 After your environment is setup with Python...
 
-To use |PROJNAME|, first install it using pip atbu-pkg:
+To use |PROJNAME|, first install it using pip |PKGNAME|:
 
 .. code-block::
 
-   pip install atbu-pkg
+   pip install |PKGNAME|
 
 The remaining sections below flow from top to bottom as a form of general walkthrough, showing how to perform various key tasks.
 
@@ -904,7 +913,7 @@ When |PROJNAME| needs to access your GCS acocunt, it would use the .json file wi
 
 Cloud Storage Setup
 ^^^^^^^^^^^^^^^^^^^
-You can use your cloud provider's UI to configure a storage container/bucket to act as your backup's storage container/bucket. Optionally, if the cloud credentials you give to |PROJNAME| have permission for creating a container/bucket, you can have ATBU try to create the container for you (more on this below).
+You can use your cloud provider's UI to configure a storage container/bucket to act as your backup's storage container/bucket. Optionally, if the cloud credentials you give to |PROJNAME| have permission for creating a container/bucket, you can have |PROJNAME| try to create the container for you (more on this below).
 
 |PROJNAME| Cloud Setup
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -1595,11 +1604,11 @@ Setup
 
 After your environment is setup with Python...
 
-To use |PROJNAME|, first install it using pip atbu-pkg:
+To use |PROJNAME|, first install it using pip |PKGNAME|:
 
 .. code-block::
 
-   pip install atbu-pkg
+   pip install |PKGNAME|
 
 
 .. contents:: Table of Contents
