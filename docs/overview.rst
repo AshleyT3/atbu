@@ -37,7 +37,7 @@ Highlights
    * In addition to offline copies you can maintain of persistent file information, you can optionally instruct the tool to keep small persistent information sidecar files side-by-side next to cherished large media files (i.e., videos/photos), allowing you detect changes based on not only modified time/size changes, but also content changes.
 
 |PROJNAME| Walkthroughs
------------------------
+---------------------------
 
 .. toctree::
    :maxdepth: 1

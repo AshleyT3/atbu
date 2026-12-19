@@ -61,7 +61,7 @@ files, but cannot delete them, or overwrite them (AWS: versioning keeps an
 overwritten file's old version). Press Ctrl+C at any prompt to stop.
 
 Way 1: |PROJNAME| sets it up
-----------------------------
+--------------------------------
 
 .. code-block::
 

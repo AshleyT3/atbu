@@ -8,7 +8,7 @@
 Setup
 -----
 
-|PROJNAME| has been tested on Python 3.9.12 and higher... so first install Python, possibly creating a virtual environment if you wish.
+|PROJNAME| requires Python 3.12 or higher... so first install Python, possibly creating a virtual environment if you wish.
 
 After your environment is setup with Python...
 

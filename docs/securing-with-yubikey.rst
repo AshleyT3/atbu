@@ -106,7 +106,7 @@ You can view the various protection approaches as follows:
    * Without any password protecting your backup encryption private key, anyone who can access the keystore on your PC, or any backups you have of the exported backup configuration, can access your encryption private key.
 
 Setup |PROJNAME|
------------------
+--------------------
 
 By default, when |PROJNAME| is installed via the `pip` command, the packages required for using YubiKey are *not* installed by default. You must install them manually separately. This may change in the future, but the reason for doing this is to limit any issues by implicitly including the YubiKey packages.
 
@@ -117,7 +117,7 @@ There is another API that uses libusb but libusb is not readily available on Win
 |PROJNAME| may be updated to simplify the Linux use case but for now the yubikey-manager package is required.
 
 Setup |PROJNAME| on Windows
-+++++++++++++++++++++++++++
++++++++++++++++++++++++++++++++
 
 On Windows, YubiKey Manager installed with the following simple command:
 
@@ -126,7 +126,7 @@ On Windows, YubiKey Manager installed with the following simple command:
 That's it. After installing yubikey-manager, |PROJNAME| works with YubiKey.
 
 Setup |PROJNAME| on Linux (Ubuntu tested)
-+++++++++++++++++++++++++++++++++++++++++
++++++++++++++++++++++++++++++++++++++++++++++
 
 You should probably start by trying to install yubikey-manager directly as follows:
 

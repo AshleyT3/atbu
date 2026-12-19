@@ -61,12 +61,12 @@ Highlights
 .. _cloud-and-local-backup:
 
 |PROJNAME| Cloud and Local Backup/Restore Getting Started
-=========================================================
+=============================================================
 
 Setup
 -----
 
-|PROJNAME| has been tested on Python 3.9.12 and higher... so first install Python, possibly creating a virtual environment if you wish.
+|PROJNAME| requires Python 3.12 or higher... so first install Python, possibly creating a virtual environment if you wish.
 
 After your environment is setup with Python...
 
@@ -916,7 +916,7 @@ Cloud Storage Setup
 You can use your cloud provider's UI to configure a storage container/bucket to act as your backup's storage container/bucket. Optionally, if the cloud credentials you give to |PROJNAME| have permission for creating a container/bucket, you can have |PROJNAME| try to create the container for you (more on this below).
 
 |PROJNAME| Cloud Setup
-^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 This section will provide an overview on taking your cloud provider's credentials and using that information to configure a |PROJNAME| cloud Storage Definition. Storage Definition is the same |PROJNAME| gives to the configuration for any storage that can store a backup, whether local or cloud.
 
 **Note**: The cloud backup/restore walkthroughs below create the cloud backup configurations using test credentials entirely from the command line. You can use the same commands shown below but omit both the cloud storage access key ("key") and access secret ("secret") and |PROJNAME| will prompt you for both, where you can copy/paste each directly into |PROJNAME|. It is highly recommended that you use this latter approach, and not specify key/secret on the command line, to avoid leaving a copy of key/secret within your command line history buffer, if enabled. 
@@ -1595,12 +1595,12 @@ I needed something that was always available, consistent in behavior, captured a
 
 
 |PROJNAME| Persistent File Information Getting Started
-=========================================================
+==========================================================
 
 Setup
 -----
 
-|PROJNAME| has been tested on Python 3.9.12 and higher... so first install Python, possibly creating a virtual environment if you wish.
+|PROJNAME| requires Python 3.12 or higher... so first install Python, possibly creating a virtual environment if you wish.
 
 After your environment is setup with Python...
 
