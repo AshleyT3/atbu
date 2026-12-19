@@ -1,0 +1,43 @@
+# atbu-pkg is now OakChet Backup (oakchet-backup).
+#
+# This is the final atbu-pkg release: a package with no code of its own.
+# It depends on oakchet-backup and keeps the "atbu" command working.
+# Upgrading atbu-pkg installs oakchet-backup and removes the old
+# atbu-pkg files.
+#
+# Build from this folder, for example: python -m build shim/atbu-pkg
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atbu-pkg"
+version = "0.1.0"
+description = "atbu-pkg is now OakChet Backup: install oakchet-backup."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Ashley R. Thomas", email = "ashley.r.thomas.701@gmail.com" },
+]
+dependencies = [
+    "oakchet-backup >= 0.1.0",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Archiving :: Backup",
+]
+
+[project.urls]
+Homepage = "https://github.com/AshleyT3/oakchet-backup"
+Documentation = "https://oakchet-backup.readthedocs.io/en/latest/"
+"Bug Tracker" = "https://github.com/AshleyT3/oakchet-backup/issues"
+
+[project.scripts]
+atbu = "oakchet_backup.backup.command_line:main"
+
+[tool.setuptools]
+packages = []
